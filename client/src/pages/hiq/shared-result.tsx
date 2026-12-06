@@ -4,6 +4,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { useSeo } from "@/hooks/useSeo";
 import { BilliardBall } from "@/components/hiq/ui/BilliardBall";
 import { useT } from "@/lib/i18n";
+import { isDrawResult } from "@shared/drawRule";
 
 // 날짜 표기용 BCP-47 태그 — 로케일별 관례(ko 2026. 9. 22. / es 22/9/2026)를 브라우저에 맡긴다.
 const DATE_TAG: Record<string, string> = { ko: "ko-KR", en: "en-US", es: "es-419", tr: "tr-TR", vi: "vi-VN" };
@@ -43,10 +44,12 @@ export default function SharedResult() {
         .filter((p) => p.name);
 
     // 승자 표시: winnerId 가 없으면(게스트 승 등) 목표 도달한 슬롯을 승자로 본다.
+    // 무승부(shared/drawRule) — 아무도 승자가 아니다
+    const isDraw = isDrawResult(game as any);
     const hasWinnerFlag = players.some((p) => p.isWinner);
     const view = players.map((p) => ({
         ...p,
-        win: hasWinnerFlag ? p.isWinner : p.target > 0 && p.score >= p.target,
+        win: isDraw ? false : hasWinnerFlag ? p.isWinner : p.target > 0 && p.score >= p.target,
     }));
 
     const brand = t("sharedResult.brand");
@@ -102,6 +105,11 @@ export default function SharedResult() {
                                                 {p.win && (
                                                     <span className="shrink-0 rounded-full bg-brand px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
                                                         {t("sharedResult.win")}
+                                                    </span>
+                                                )}
+                                                {isDraw && p.target > 0 && p.score >= p.target && (
+                                                    <span className="shrink-0 rounded-full bg-black/[0.08] px-1.5 py-0.5 text-[10px] font-bold leading-none text-black/60">
+                                                        {t("sharedResult.draw")}
                                                     </span>
                                                 )}
                                             </div>

@@ -50,6 +50,7 @@ interface GrowthPoint {
     /** 그 시점까지의 최고 하이런을 갱신한 경기인가 */
     isRecord: boolean;
     isWinner: boolean;
+    isDraw?: boolean;
 }
 
 interface GrowthChartProps {
@@ -71,8 +72,8 @@ const ChartTooltip = ({ active, payload, metric, t }: any) => {
         <div className="rounded-xl bg-white px-3.5 py-3 shadow-[0_6px_20px_rgba(0,0,0,0.14)] min-w-[132px]">
             <div className="flex items-center justify-between gap-3 mb-2">
                 <span className="text-[12px] font-medium text-black/45 tabular-nums">{p.fullDate}</span>
-                <span className={cn("text-[11px] font-bold", p.isWinner ? "text-brand" : "text-red-500")}>
-                    {p.isWinner ? t("historyList.win") : t("historyList.loss")}
+                <span className={cn("text-[11px] font-bold", p.isDraw ? "text-black/55" : p.isWinner ? "text-brand" : "text-red-500")}>
+                    {p.isDraw ? t("historyList.draw") : p.isWinner ? t("historyList.win") : t("historyList.loss")}
                 </span>
             </div>
             <div className="flex items-baseline gap-1.5 mb-2">
@@ -153,6 +154,7 @@ export const GrowthChart = ({ history, filter, mainMode }: GrowthChartProps) => 
                 highRun: hr,
                 isRecord,
                 isWinner: g.isWinner === true,
+                isDraw: (g as any).isDraw === true,
             };
         });
 

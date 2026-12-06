@@ -142,10 +142,12 @@ export const StatsOverviewCard = ({ stats, config, filter, currentSport }: Stats
     const billiardsMatches: any[] = stats?.officialHistory || [];
     const winRateNum = Number(winRate) || 0;
     const wins = billiardsMatches.filter((g: any) => g.isWinner).length;
-    const losses = Math.max(0, totalGames - wins);
+    // 무승부는 패가 아니다(shared/drawRule) — 패에서 빼고, 최근 폼에는 '무'로
+    const draws = billiardsMatches.filter((g: any) => g.isDraw).length;
+    const losses = Math.max(0, totalGames - wins - draws);
     const recentForm: MatchResult[] = billiardsMatches
         .slice(0, 5)
-        .map((g: any) => (g.isWinner ? "W" : "L"));
+        .map((g: any) => (g.isDraw ? "D" : g.isWinner ? "W" : "L"));
 
     return (
         <motion.div key={filter} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="mb-6">

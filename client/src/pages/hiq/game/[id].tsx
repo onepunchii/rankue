@@ -36,7 +36,7 @@ export default function HiqScoreboard() {
         gameState, canUndo, canRedo, undo, redo,
         playerOrder, handleDragEnd, handleCardTap, handleBankShot, handleTurnChange,
         finishGame, discardGame, finishBusy, discardBusy, finishFailure, dismissFinishFailure,
-        canChooseBreak, chooseBreaker, unsaved, restored, dismissRestored, speak
+        canChooseBreak, chooseBreaker, unsaved, restored, dismissRestored, speak, tied
     } = useGameScore(id || "");
 
     const boardRef = useRef<HTMLDivElement>(null);
@@ -202,6 +202,8 @@ export default function HiqScoreboard() {
                                             avg={getAvg(score, playerId, target)}
                                             isTurn={view.currentTurn === playerId}
                                             isFinishMode={target > 0 && score >= target}
+                                            // 둘 이상이 목표에 닿았다 — 피니시 대신 '무승부'(누르면 승자 없이 끝난다)
+                                            isDraw={tied}
                                             finishRemaining={
                                                 game.ruleFinishType !== "none" && (game.finishTargetCount || 0) > 0
                                                     ? Math.max(0, (game.finishTargetCount || 0) - (view[`p${playerId}FinishScore` as keyof typeof view] as number))

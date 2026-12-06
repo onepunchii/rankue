@@ -374,6 +374,7 @@ export const ko: Record<string, string> = {
   "err.game.finishedNoEdit": "이미 종료된 경기는 수정할 수 없습니다",
   "err.game.invalidScore": "점수 값이 올바르지 않습니다",
   "err.game.invalidInnings": "이닝 수가 올바르지 않습니다",
+  "err.game.drawInBracket": "대진 경기는 무승부로 끝낼 수 없어요. 승부를 가린 뒤 이긴 사람의 피니시를 눌러 주세요",
   "notif.game.finished.title": "🏁 경기 종료",
   "notif.game.finished.body": "경기가 종료되었습니다. 결과를 확인해보세요.",
   "err.game.claimFailed": "기록 연동 실패 (게임 없음 또는 이미 연동됨)",

@@ -83,6 +83,8 @@ export const SPORT_CONFIG: Record<string, SportConfig> = {
 export interface ExtendedGameHistory extends Omit<HiqGameHistory, 'isRanked' | 'isWinner' | 'highRun' | 'inningData'> {
     isRanked?: boolean;
     isWinner?: boolean;
+    /** 무승부로 끝난 판(shared/drawRule) — 승도 패도 아니다 */
+    isDraw?: boolean;
     highRun?: number;
     inningData?: any;
     average: string;

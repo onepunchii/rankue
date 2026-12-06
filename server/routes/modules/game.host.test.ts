@@ -88,3 +88,35 @@ describe("초구 저장(2026-10-23)", () => {
         expect(updateHiqGameScore).not.toHaveBeenCalled();
     });
 });
+
+describe("무승부(2026-12-06 — 후구로 20 대 20)", () => {
+    const tie = { player1Score: 20, player2Score: 20, totalInnings: 31, draw: true, winnerId: HOST };
+    beforeEach(() => { Object.assign(games.g1, { player1Target: 20, player2Target: 20, player1Name: "A", player2Name: "B" }); });
+    const sent = () => (finishHiqGame.mock.calls[0] as any[])[1];
+
+    it("둘 다 목표에 닿았으면 승자 없이 result=draw 로 끝낸다 — 화면이 승자를 같이 보내도 버린다", async () => {
+        expect((await call("POST", "/game/g1/finish", HOST, tie)).status).toBe(200);
+        expect(sent()).toMatchObject({ result: "draw", winnerId: null, player1Score: 20, player2Score: 20 });
+    });
+    it("목표가 서로 달라도(다마) 저마다 닿았으면 무승부", async () => {
+        games.g1.player2Target = 15;
+        await call("POST", "/game/g1/finish", HOST, { ...tie, player2Score: 15 });
+        expect(sent().result).toBe("draw");
+    });
+    it("한 사람만 닿았으면 무승부 표시를 버리고 예전처럼 끝낸다", async () => {
+        expect((await call("POST", "/game/g1/finish", HOST, { ...tie, player2Score: 19 })).status).toBe(200);
+        expect(sent().result).toBeUndefined();
+        expect(sent().winnerId).toBe(HOST);
+    });
+    it("표시가 없으면 20 대 20 이어도 보낸 승자대로(옛 앱 화면)", async () => {
+        await call("POST", "/game/g1/finish", HOST, { ...tie, draw: undefined });
+        expect(sent().result).toBeUndefined();
+        expect(sent().winnerId).toBe(HOST);
+    });
+    it("대진 경기는 무승부로 못 끝낸다(400) — 경기는 그대로", async () => {
+        games.g1.tournamentId = "44444444-4444-4444-4444-444444444444";
+        const r = await call("POST", "/game/g1/finish", HOST, tie);
+        expect(r.status).toBe(400);
+        expect(finishHiqGame).not.toHaveBeenCalled();
+    });
+});

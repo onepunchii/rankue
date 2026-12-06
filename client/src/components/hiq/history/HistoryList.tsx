@@ -42,11 +42,13 @@ export const HistoryList = ({ history, config, onGameClick, currentSport }: Hist
                                         {currentSport !== "GOLF" && (game.isWinner === true || game.isWinner === false) && (
                                             <span className={
                                                 "px-2 py-0.5 rounded-lg border text-[12px] font-bold " +
-                                                (game.isWinner
+                                                (game.isDraw
+                                                    ? "bg-black/[0.05] text-black/60 border-black/10"
+                                                    : game.isWinner
                                                     ? "bg-brand/12 text-brand border-brand/20"
                                                     : "bg-red-500/12 text-red-600 border-red-500/20")
                                             }>
-                                                {game.isWinner ? t("historyList.win") : t("historyList.loss")}
+                                                {game.isDraw ? t("historyList.draw") : game.isWinner ? t("historyList.win") : t("historyList.loss")}
                                             </span>
                                         )}
                                     </div>

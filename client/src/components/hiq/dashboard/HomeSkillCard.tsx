@@ -151,8 +151,8 @@ export function HomeSkillCard({ onStartMatch, history, sample }: {
                     </p>
                     <button type="button" onClick={openHistory} disabled={!openHistory} className="mt-auto block w-full pt-2 disabled:cursor-default">
                         <span className="flex items-center justify-center gap-1.5 text-[12px] font-semibold text-ink-3 rk-num">
-                            {t("sim.entry.record").replace("{w}", String(wins)).replace("{l}", String(mine.length - wins))}
-                            <FormDots results={mine.slice(0, 5).map((g) => (g.isWinner ? "W" : "L"))} />
+                            {t("sim.entry.record").replace("{w}", String(wins)).replace("{l}", String(mine.length - wins - mine.filter((g) => (g as any).isDraw).length))}
+                            <FormDots results={mine.filter((g) => !(g as any).isDraw).slice(0, 5).map((g) => (g.isWinner ? "W" : "L"))} />
                         </span>
                     </button>
                 </div>

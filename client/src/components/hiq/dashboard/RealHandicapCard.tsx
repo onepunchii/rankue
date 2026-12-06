@@ -92,7 +92,8 @@ export function RealHandicapCard({ onStartMatch, onOpenRpGuide, getPercentile, h
     // 기록 띠 — 고른 종목의 공식(랭크) 매칭만. history 는 최신순.
     const mine = (Array.isArray(games) ? games : []).filter((g) => g.sportCategory === "BILLIARDS" && g.gameMode === "match" && g.isRanked && g.gameType === cur);
     const wins = mine.filter((g) => g.isWinner).length;
-    const losses = mine.length - wins;
+    // 무승부는 패가 아니다(shared/drawRule)
+    const losses = mine.length - wins - mine.filter((g) => (g as any).isDraw).length;
     const rating = (cur === "3c" ? (me as any).rating3c : (me as any).rating4c) ?? 0;
     // 예시의 상위 % 는 예시 랭킹 다섯 줄 안에서 센 값이다(진짜 회원 통계가 아니다 — 이 카드의 "예시" 표시 아래에서만 쓴다)
     const pct = sample ? sample.percentile[cur] : getPercentile?.(cur) ?? null;
@@ -121,7 +122,7 @@ export function RealHandicapCard({ onStartMatch, onOpenRpGuide, getPercentile, h
                         </span>
                     </>
                 ),
-                sub: <FormDots results={mine.slice(0, 5).map((g) => (g.isWinner ? "W" : "L"))} />,
+                sub: <FormDots results={mine.filter((g) => !(g as any).isDraw).slice(0, 5).map((g) => (g.isWinner ? "W" : "L"))} />,
                 onClick: openHistory,
             },
         ]} />

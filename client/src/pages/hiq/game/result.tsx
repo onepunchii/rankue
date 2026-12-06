@@ -17,6 +17,7 @@ import { RealMedal, REAL_TIER_INK } from "@/components/hiq/RealMedal";
 import { handiChangeKind, realTierFor } from "@shared/realTier";
 import { scoringInnings } from "@shared/averageRule";
 import { ballThemeOf, breakerOf } from "@shared/scoreboardOrder";
+import { isDrawResult } from "@shared/drawRule";
 
 export default function HiqGameResult() {
     const { t } = useT();
@@ -94,11 +95,13 @@ export default function HiqGameResult() {
     const isPractice = game.gameMode === "practice";
 
     // Use winnerIndex if available (new logic), then winnerId, then score fallback
+    // 무승부(shared/drawRule) — 승자가 없다. 예전 식은 승자 표시가 없으면 목표에 닿은 사람을 모두 승자로 그렸다
+    const isDraw = result.draw === true || isDrawResult(game);
     const winnerIdx = result.winnerIndex;
-    const p1Win = winnerIdx ? winnerIdx === 1 : (game.winnerId ? game.winnerId === game.player1Id : (game.player1Score >= game.player1Target));
-    const p2Win = winnerIdx ? winnerIdx === 2 : (!isPractice && (game.winnerId ? game.winnerId === game.player2Id : (game.player2Score >= game.player2Target)));
-    const p3Win = winnerIdx ? winnerIdx === 3 : (!isPractice && (game.winnerId ? game.winnerId === game.player3Id : (game.player3Score >= game.player3Target)));
-    const p4Win = winnerIdx ? winnerIdx === 4 : (!isPractice && (game.winnerId ? game.winnerId === game.player4Id : (game.player4Score >= game.player4Target)));
+    const p1Win = isDraw ? false : winnerIdx ? winnerIdx === 1 : (game.winnerId ? game.winnerId === game.player1Id : (game.player1Score >= game.player1Target));
+    const p2Win = isDraw ? false : winnerIdx ? winnerIdx === 2 : (!isPractice && (game.winnerId ? game.winnerId === game.player2Id : (game.player2Score >= game.player2Target)));
+    const p3Win = isDraw ? false : winnerIdx ? winnerIdx === 3 : (!isPractice && (game.winnerId ? game.winnerId === game.player3Id : (game.player3Score >= game.player3Target)));
+    const p4Win = isDraw ? false : winnerIdx ? winnerIdx === 4 : (!isPractice && (game.winnerId ? game.winnerId === game.player4Id : (game.player4Score >= game.player4Target)));
 
     let totalPlayers = 1;
     if (game.player2Id || game.player2Name) totalPlayers = 2;
@@ -190,8 +193,8 @@ export default function HiqGameResult() {
             <CardContent className="p-6">
                 <div className="flex justify-between items-start mb-4">
                     <div>
-                        <p className={`text-[12px] font-semibold ${win ? 'text-brand' : 'text-black/55'}`}>
-                            {win ? t("gameResult.winner") : t("gameResult.score")}
+                        <p className={`text-[12px] font-semibold ${win ? 'text-brand' : 'text-black/55'}`} data-testid="result-outcome">
+                            {isDraw ? t("gameResult.draw") : win ? t("gameResult.winner") : t("gameResult.score")}
                         </p>
                         <h3 className="text-[17px] font-semibold text-[rgba(0,0,0,0.87)] truncate max-w-[120px]">{name || `${t("gameResult.player")} ${pNo}`}</h3>
                     </div>
@@ -215,7 +218,7 @@ export default function HiqGameResult() {
                     <div className="text-right">
                         <p className="text-[12px] font-medium text-black/55 mb-1.5">{t("gameResult.status")}</p>
                         <div className="flex justify-end">
-                            <FormBadges results={[win ? "W" : "L"] as MatchResult[]} size={26} />
+                            <FormBadges results={[isDraw ? "D" : win ? "W" : "L"] as MatchResult[]} size={26} />
                         </div>
                     </div>
                 </div>

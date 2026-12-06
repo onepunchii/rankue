@@ -374,6 +374,7 @@ export const en: Record<string, string> = {
   "err.game.finishedNoEdit": "A finished match can't be edited",
   "err.game.invalidScore": "Invalid score value",
   "err.game.invalidInnings": "Invalid innings count",
+  "err.game.drawInBracket": "A bracket match cannot end in a draw. Settle it, then tap FINISH on the card of the winner",
   "notif.game.finished.title": "🏁 Match finished",
   "notif.game.finished.body": "The match is over. Check out the result.",
   "err.game.claimFailed": "Couldn't link the record (match missing or already linked)",

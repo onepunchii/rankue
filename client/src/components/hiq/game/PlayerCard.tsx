@@ -12,6 +12,8 @@ interface Props {
     avg: string;
     isTurn: boolean;
     isFinishMode: boolean;
+    /** 둘 이상이 목표에 닿았다 — 피니시 단추가 '무승부'로 바뀐다 */
+    isDraw?: boolean;
     /** 마무리 룰: 남은 마무리 개수. 0이면 마무리 완료(진짜 FINISH), undefined면 마무리 룰 없음 */
     finishRemaining?: number;
     theme: string;
@@ -58,6 +60,7 @@ export function PlayerCard({
     avg,
     isTurn,
     isFinishMode,
+    isDraw,
     finishRemaining,
     theme,
     onTap,
@@ -185,8 +188,8 @@ export function PlayerCard({
                                 onTurnClick && onTurnClick();
                             }}
                         >
-                            <span className="text-[8vw] font-bold text-white">
-                                {t("playerCard.finish")}
+                            <span className="text-[8vw] font-bold text-white" data-testid={isDraw ? "board-draw" : "board-finish"}>
+                                {isDraw ? t("playerCard.draw") : t("playerCard.finish")}
                             </span>
                         </button>
                     )}

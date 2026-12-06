@@ -374,6 +374,7 @@ export const vi: Record<string, string> = {
   "err.game.finishedNoEdit": "Không thể sửa trận đã kết thúc",
   "err.game.invalidScore": "Giá trị điểm không hợp lệ",
   "err.game.invalidInnings": "Số lượt đánh không hợp lệ",
+  "err.game.drawInBracket": "Trận đấu trong nhánh không thể kết thúc hòa. Hãy phân thắng bại rồi chạm KẾT THÚC trên thẻ người thắng",
   "notif.game.finished.title": "🏁 Trận đấu kết thúc",
   "notif.game.finished.body": "Trận đấu đã kết thúc. Xem kết quả nhé.",
   "err.game.claimFailed": "Không thể liên kết bản ghi (không có trận hoặc đã liên kết)",

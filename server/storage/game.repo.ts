@@ -8,6 +8,7 @@ import {
     hiqCrewTournamentMatches,
     profiles
 } from "../../shared/schema.js";
+import { DRAW_RESULT } from "../../shared/drawRule.js";
 import type {
     InsertHiqGame,
     HiqGame,
@@ -131,7 +132,9 @@ export class GameRepository {
         const playerIds = [currentGame.player1Id, currentGame.player2Id, currentGame.player3Id, currentGame.player4Id]
             .filter((pid): pid is string => !!pid);
         const submittedWinner = (finalData as any).winnerId;
-        const winnerId = submittedWinner && playerIds.includes(submittedWinner) ? submittedWinner : null;
+        // 무승부(shared/drawRule) — 승자를 비우고 result 로 표시한다. 라우트가 점수로 확인한 뒤에만 넘긴다.
+        const isDraw = (finalData as any).result === DRAW_RESULT;
+        const winnerId = !isDraw && submittedWinner && playerIds.includes(submittedWinner) ? submittedWinner : null;
 
         // 종료는 전부-또는-전무여야 한다. 상태 전환 / history 4건 / RP 적용이 개별 쿼리였을 때는
         // 중간에 실패하면 일부 참가자의 전적만 남고, 재시도는 위의 fast-path(status==='finished')에
@@ -210,7 +213,8 @@ export class GameRepository {
             // 다마 숫자를 그대로 두었다면 4구는 모두가 덜 깎이고(다마가 3분의 1쯤 내려갔다) 3구는 더 깎였을 것이다.
             const calculateRpDelta = (isWinner: boolean, handi: number) => rpDeltaFor(game.gameType, isWinner, handi);
 
-            if (game.isRanked) {
+            // 무승부는 RP 를 올리지도 깎지도 않는다(2026-12-06 오너: 무승부만) — 전적 · 에버리지는 위에서 그대로 남겼다
+            if (game.isRanked && !isDraw) {
                 // Apply RP to EVERY bound member slot, not just 1 and 2 — a consented member in
                 // slot 3 or 4 was getting a ranked history row while their rating never moved.
                 const rankedIds = [game.player1Id, game.player2Id, game.player3Id, game.player4Id]
@@ -245,10 +249,12 @@ export class GameRepository {
         return finished;
     }
 
-    async getMemberGameHistory(memberId: string, sportCategory?: string): Promise<HiqGameHistory[]> {
-        return await db
-            .select()
+    async getMemberGameHistory(memberId: string, sportCategory?: string): Promise<(HiqGameHistory & { isDraw: boolean })[]> {
+        // 무승부는 경기 행(result)에만 적혀 있다 — 전적 줄에 isDraw 로 실어 보낸다(패로 보이지 않게)
+        const rows = await db
+            .select({ h: hiqGameHistory, result: hiqGames.result })
             .from(hiqGameHistory)
+            .leftJoin(hiqGames, eq(hiqGameHistory.gameId, hiqGames.id))
             .where(
                 and(
                     eq(hiqGameHistory.memberId, memberId),
@@ -256,6 +262,7 @@ export class GameRepository {
                 )
             )
             .orderBy(desc(hiqGameHistory.createdAt));
+        return rows.map((r) => ({ ...r.h, isDraw: r.result === DRAW_RESULT }));
     }
 
     async checkAndUpdateHandicap(memberId: string, gameType: "3c" | "4c") {
@@ -772,7 +779,8 @@ export class GameRepository {
             await tx.delete(hiqGameHistory).where(eq(hiqGameHistory.gameId, gameId));
             await tx.delete(hiqGames).where(eq(hiqGames.id, gameId));
 
-            if (game.isRanked && billiards) {
+            // 무승부 판은 RP 를 넣은 적이 없다 — 되돌릴 것도 없다
+            if (game.isRanked && billiards && game.result !== DRAW_RESULT) {
                 const ratingField = gameType === "3c" ? "rating3c" : "rating4c";
                 const handiField = gameType === "3c" ? "handi3c" : "handi4c";
                 for (const pid of memberIds) {

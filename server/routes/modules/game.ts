@@ -11,6 +11,7 @@ import { hiqStores } from "../../../shared/schema.js";
 import { eq } from "drizzle-orm";
 import { venueFromBody } from "../../../shared/storeVenue.js";
 import { isSystemStore } from "../../../shared/systemStores.js";
+import { DRAW_RESULT, drawSlotsOf, isDrawNow } from "../../../shared/drawRule.js";
 
 const router = Router();
 
@@ -371,6 +372,18 @@ router.post("/game/:id/finish", requireAuth, asyncHandler(async (req: AuthReques
             return sendError(res, 400, "err.game.invalidInnings");
         }
         finalData.totalInnings = Math.round(n);
+    }
+
+    // 무승부(2026-12-06) — 둘 이상이 저마다의 목표에 닿은 채 끝낸다(후구로 따라잡은 판). 화면이 보낸 표시를 그대로 믿지 않고
+    // 점수로 다시 본다: 아니면 표시를 버리고 예전처럼 끝낸다. 대진 경기는 승자가 올라가야 해서 무승부로 끝낼 수 없다.
+    if (req.body?.draw === true && !wasAlreadyFinished) {
+        const scores = { 1: finalData.player1Score, 2: finalData.player2Score, 3: finalData.player3Score, 4: finalData.player4Score };
+        if (isDrawNow(drawSlotsOf(before as any, scores))) {
+            const inBracket = !!(before as any).tournamentId || !!(await storage.tournaments.findMatchByGameId(before.id).catch(() => null));
+            if (inBracket) return sendError(res, 400, "err.game.drawInBracket");
+            finalData.winnerId = null;
+            finalData.result = DRAW_RESULT;
+        }
     }
 
     const game = await storage.finishHiqGame(req.params.id, finalData);

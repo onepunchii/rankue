@@ -374,6 +374,7 @@ export const es: Record<string, string> = {
   "err.game.finishedNoEdit": "No se puede modificar una partida terminada",
   "err.game.invalidScore": "El puntaje no es válido",
   "err.game.invalidInnings": "El número de entradas no es válido",
+  "err.game.drawInBracket": "Una partida de torneo no puede terminar en empate. Desempaten y toquen FINAL en la tarjeta del ganador",
   "notif.game.finished.title": "🏁 Partida terminada",
   "notif.game.finished.body": "La partida terminó. Revisa el resultado.",
   "err.game.claimFailed": "No se pudo vincular el registro (partida inexistente o ya vinculada)",

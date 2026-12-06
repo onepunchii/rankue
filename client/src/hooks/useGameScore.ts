@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient, useIsMutating } from "@tanstack/react-query";
 import { apiRequest, ApiError } from "@/lib/queryClient";
+import { isDrawNow } from "@shared/drawRule";
 import { HiqGame, HiqMember } from "@shared/schema";
 import { useGameHistory } from "@/hooks/useGameHistory";
 import { useGameAudio } from "@/hooks/useGameAudio";
@@ -217,7 +218,7 @@ export function useGameScore(id: string) {
         // 오프라인이어도 멈추지(paused) 않고 곧바로 시도한다 — 실패하면 아래 onError 가 알린다(2026-10-06).
         // 기본값("online")은 오프라인에서 아무 표시 없이 멈춰 있었다. 타임아웃은 기본 60초 그대로(서버가 RP 계산까지 한다).
         networkMode: "always",
-        mutationFn: async (variables?: { winnerId?: string | null; winnerIndex?: number }) => {
+        mutationFn: async (variables?: { winnerId?: string | null; winnerIndex?: number; draw?: boolean }) => {
             const finalized = finalizeInnings(gameState);
             finalizedInningsRef.current = finalized;
             finishedRef.current = true;
@@ -230,7 +231,9 @@ export function useGameScore(id: string) {
                     player3Score: gameState.p3Score,
                     player4Score: gameState.p4Score,
                     totalInnings: gameState.innings,
-                    winnerId: variables?.winnerId,
+                    // 무승부(shared/drawRule) — 승자를 비우고 표시만 보낸다. 서버가 점수로 다시 확인한다
+                    winnerId: variables?.draw ? undefined : variables?.winnerId,
+                    draw: variables?.draw ? true : undefined,
                     player1HighRun: gameState.p1HighRun,
                     player2HighRun: gameState.p2HighRun,
                     player3HighRun: gameState.p3HighRun,
@@ -257,7 +260,8 @@ export function useGameScore(id: string) {
 
             localStorage.setItem(`game_result_${id}`, JSON.stringify({
                 ...data,
-                winnerIndex: variables?.winnerIndex,
+                winnerIndex: variables?.draw ? undefined : variables?.winnerIndex,
+                draw: !!variables?.draw,
                 p1Innings: finalized.p1,
                 p2Innings: finalized.p2,
                 p3Innings: finalized.p3,
@@ -536,8 +540,10 @@ export function useGameScore(id: string) {
     const discardBusy = useIsMutating({ mutationKey: gameDiscardKey(id) }) > 0;
 
     /** FINISH 를 보낸다 — 두 번 눌림과 버리는 중인 경기를 막는다(버리기가 줄 밖으로 나가면서 FINISH 와 겹칠 수 있게 됐다) */
-    const finishGame = (variables: { winnerId?: string | null; winnerIndex?: number }) => {
+    const finishGame = (asked: { winnerId?: string | null; winnerIndex?: number }) => {
         if (endingNow()) return;
+        // 둘 이상이 목표에 닿아 있으면 누구의 피니시를 누르든 무승부로 끝난다(2026-12-06 — 예전엔 누른 카드의 사람이 이겼다)
+        const variables: { winnerId?: string | null; winnerIndex?: number; draw?: boolean } = tied ? { draw: true } : asked;
         finishMutation.mutate(variables);
     };
     /** 이 경기를 버린다 — 두 번 눌림과 끝나는 중인 경기를 막는다 */
@@ -556,6 +562,20 @@ export function useGameScore(id: string) {
         if (game.player3Id || game.player3Name) totalPlayers++;
         if (game.player4Id || game.player4Name) totalPlayers++;
     }
+
+    /**
+     * 무승부 — 둘 이상이 저마다의 목표에 닿았다(초구가 먼저 닿고 후구에서 따라잡은 판). 마무리 룰이 남은 사람은 아직 아니다.
+     * 이때 카드의 피니시는 '무승부'로 바뀌고, 누르면 승자 없이 끝난다. 식은 서버와 같다(shared/drawRule).
+     */
+    const tied = !!game && isDrawNow(([1, 2, 3, 4] as const).map((n) => {
+        const need = game.ruleFinishType !== "none" ? (game.finishTargetCount || 0) : 0;
+        return {
+            present: n <= totalPlayers,
+            target: (game[`player${n}Target` as keyof HiqGame] as number) || 0,
+            score: gameState[`p${n}Score` as keyof GameState] as number,
+            finishLeft: Math.max(0, need - ((gameState[`p${n}FinishScore` as keyof GameState] as number) || 0)),
+        };
+    }));
 
     const [playerOrder, setPlayerOrder] = useState<number[]>([]);
 
@@ -829,7 +849,7 @@ export function useGameScore(id: string) {
         discardBusy,
         finishFailure,
         dismissFinishFailure,
-        canChooseBreak,
+        tied, canChooseBreak,
         chooseBreaker,
         unsaved,
         restored,

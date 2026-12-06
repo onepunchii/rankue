@@ -374,6 +374,7 @@ export const tr: Record<string, string> = {
   "err.game.finishedNoEdit": "Bitmiş maç düzenlenemez",
   "err.game.invalidScore": "Geçersiz skor değeri",
   "err.game.invalidInnings": "Geçersiz el sayısı",
+  "err.game.drawInBracket": "Turnuva maçı berabere bitemez. Kazananı belirleyin, sonra kazananın kartında BİTİŞ tuşuna dokunun",
   "notif.game.finished.title": "🏁 Maç bitti",
   "notif.game.finished.body": "Maç sona erdi. Sonucu görün.",
   "err.game.claimFailed": "Kayıt bağlanamadı (maç yok veya zaten bağlı)",
