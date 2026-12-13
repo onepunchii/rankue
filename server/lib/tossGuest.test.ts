@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { exchangeTossCode, packTossSession, parseExchange, readPem, readTossSession, tossAppOf, tossDevLogin, tossHikingPath, tossKeyDigest, tossOriginAllowed, tossPathAllowed, TOSS_SESSION_MS } from "./tossGuest.js";
+import { exchangeTossCode, packTossSession, parseExchange, readPem, readTossSession, tossAppOf, tossDevLogin, tossGolfPath, tossHikingPath, tossKeyDigest, tossOriginAllowed, tossPathAllowed, TOSS_SESSION_MS } from "./tossGuest.js";
 import { isLoginPhone, isTossGuestPhone, TOSS_PHONE_PREFIX } from "../../shared/loginPhone.js";
 
 const ID = "11111111-2222-4333-8444-555555555555", NOW = 1_800_000_000_000;
@@ -84,6 +84,20 @@ describe("등산 미니앱", () => {
         for (const p of ["/hiking/hub", "/hiking/mountains", "/hiking/mountains/bukhansan", "/hiking/mountains/bukhansan/weather", "/hiking/featured-photos", "/trails", "/trails/haeparang/1", "/festivals", "/festivals/picks", "/festivals/123/weather"]) expect(tossHikingPath("GET", p), p).toBe("open");
         for (const [m, p] of [["GET", "/hiking/me/stamps"], ["GET", "/hiking/me/goal"], ["GET", "/trails/me"], ["POST", "/hiking/summits"], ["POST", "/hiking/summits/record-many"], ["POST", "/upload"], ["PUT", "/hiking/mountains/x/wish"], ["DELETE", "/hiking/mountains/x/wish"], ["DELETE", "/hiking/photos/1"]]) expect(tossHikingPath(m, p), `${m} ${p}`).toBe("mine");
         for (const [m, p] of [["GET", "/me"], ["GET", "/hiking/crews/1/summits"], ["GET", "/hiking/crews/1/wishes"], ["GET", "/hiking/recent-photos"], ["GET", "/hiking/mountains/x/photos"], ["PUT", "/hiking/photos/1/cheer"], ["PATCH", "/hiking/photos/1"], ["POST", "/hiking/map-load"], ["GET", "/hiking/../me"], ["PATCH", "/me"], ["GET", "/admin/stats"]]) expect(tossHikingPath(m, p), `${m} ${p}`).toBeNull();
+    });
+});
+
+describe("골프 미니앱", () => {
+    it("부른 출처로 앱을 가른다", () => {
+        expect(tossAppOf("https://rankue-golf.apps.tossmini.com")).toBe("golf");
+        expect(tossOriginAllowed("https://rankue-golf.private-apps.tossmini.com")).toBe(true);
+    });
+    it("누구나 보는 것과 내 것을 가르고, 조인 · 부킹 · 회원권 · 크루는 닫는다", () => {
+        for (const p of ["/golf-courses", "/golf-courses/regions", "/golf-courses/by-id/12", "/golf-courses/88cc", "/golf-courses/88cc/weather", "/golf-courses/88cc/nearby", "/golf-rank/rankings", "/golf-rank/players/owgr/123", "/golf-rank/summary", "/festivals/picks", "/festivals/1"]) expect(tossGolfPath("GET", p), p).toBe("open");
+        for (const [m, p] of [["GET", "/me"], ["GET", "/history"], ["GET", "/history/1/detail"], ["GET", "/golf/match/active"], ["GET", `/golf/match/${ID}`], ["GET", `/golf/match/${ID}/photos`], ["GET", "/golf/passport-stats"], ["GET", "/golf/clubs"], ["GET", "/golf/clubs/7/courses"], ["GET", "/golf/passport/footprints/share"],
+            ["POST", "/golf/match/create"], ["POST", "/golf/match/join"], ["POST", `/golf/match/${ID}/score`], ["POST", `/golf/match/${ID}/checkin`], ["POST", "/golf/scan/record"], ["POST", "/me/terms"], ["POST", "/community/reports"], ["POST", "/community/blocks"], ["POST", "/upload"], ["DELETE", `/golf/photos/${ID}`]]) expect(tossGolfPath(m, p), `${m} ${p}`).toBe("mine");
+        for (const [m, p] of [["GET", "/golf/bookings"], ["POST", "/golf/bookings"], ["GET", "/golf/joins"], ["GET", "/golf/places"], ["POST", "/golf/membership/orders"], ["POST", "/golf/clubs/7/courses"], ["PATCH", `/golf/photos/${ID}`], ["GET", "/golf-courses/listings"], ["GET", "/golf-courses/open-tees"], ["GET", "/golf-courses/alerts/mine"], ["GET", "/golf-courses/88cc/photos"], ["PUT", "/golf-courses/88cc/watch"],
+            ["PUT", "/golf-rank/players/owgr/1/follow"], ["GET", "/golf-rank/players/owgr/1/cheers"], ["PATCH", "/me"], ["DELETE", "/me"], ["GET", "/community/posts"], ["GET", "/golf/arcade/rooms"], ["GET", "/golf/../me"], ["GET", "/admin/stats"]]) expect(tossGolfPath(m, p), `${m} ${p}`).toBeNull();
     });
 });
 

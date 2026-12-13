@@ -28,12 +28,13 @@ export function readPem(raw: string | undefined): string | null {
 
 /**
  * 미니앱마다 인증서가 다르다 — 어느 앱에서 온 코드인지는 부른 출처로 안다(화면이 보낸 글자를 믿지 않는다).
- * 한큐(onecue)는 TOSS_MTLS_CERT · KEY, 등산은 TOSS_HIKING_MTLS_CERT · KEY.
+ * 한큐(onecue)는 TOSS_MTLS_CERT · KEY, 등산은 TOSS_HIKING_MTLS_CERT · KEY, 골프는 TOSS_GOLF_MTLS_CERT · KEY.
  */
-export type TossApp = "cue" | "hiking";
+export type TossApp = "cue" | "hiking" | "golf";
 const KEY_ENV: Readonly<Record<TossApp, readonly [string, string]>> = {
     cue: ["TOSS_MTLS_CERT", "TOSS_MTLS_KEY"],
     hiking: ["TOSS_HIKING_MTLS_CERT", "TOSS_HIKING_MTLS_KEY"],
+    golf: ["TOSS_GOLF_MTLS_CERT", "TOSS_GOLF_MTLS_KEY"],
 };
 function readKeys(app: TossApp): { cert: string; key: string } | null {
     const cert = readPem(process.env[KEY_ENV[app][0]]), key = readPem(process.env[KEY_ENV[app][1]]);
@@ -122,7 +123,7 @@ export function readTossSession(token: unknown, nowMs: number): string | null {
 }
 
 /** 부를 수 있는 출처 — 미니앱의 운영 · QR 시험 주소만. 개발 서버에서만 localhost 를 더한다 */
-const APP_NAMES: Readonly<Record<string, TossApp>> = { onecue: "cue", "rankue-hiking": "hiking" };
+const APP_NAMES: Readonly<Record<string, TossApp>> = { onecue: "cue", "rankue-hiking": "hiking", "rankue-golf": "golf" };
 const ORIGINS = new Map<string, TossApp>(Object.entries(APP_NAMES).flatMap(([name, app]) => [[`https://${name}.apps.tossmini.com`, app], [`https://${name}.private-apps.tossmini.com`, app]] as [string, TossApp][]));
 export const tossAppOf = (origin: unknown): TossApp => (typeof origin === "string" && ORIGINS.get(origin)) || "cue";
 export function tossOriginAllowed(origin: unknown): origin is string {
@@ -155,4 +156,20 @@ const HK_MINE: Readonly<Record<string, RegExp>> = {
 export function tossHikingPath(method: string, path: string): "open" | "mine" | null {
     if (HK_MINE[method]?.test(path)) return "mine";
     return method === "GET" && HK_OPEN.test(path) ? "open" : null;
+}
+
+/**
+ * 골프 미니앱에 여는 길(/api/toss/gf/… → /api/hiq/…). 조인 · 부킹 · 회원권 · 관심 · 알림 · 크루 · 응원 글 · 사진 공개는 열지 않는다.
+ * 코스 이름 알려 주기(POST /golf/clubs/:id/courses)도 닫는다 — 모두가 보는 명부라 이름 모를 손님의 글을 받지 않는다.
+ */
+const GF_OPEN = /^\/(golf-courses(\/(regions|by-id\/[^/]+|(?!(?:regions|by-id|watches|alerts|listings|open-tees)(?:\/|$))[^/]+(\/(nearby|weather))?))?|golf-rank\/(rankings|movers|nations|stats|summary|players\/[a-z]+\/\d+)|festivals(\/(picks|layer|[^/]+(\/weather)?))?)$/;
+const MATCH = `golf/match/${UUID}`;
+const GF_MINE: Readonly<Record<string, RegExp>> = {
+    GET: new RegExp(`^/(me|history|history/[^/]+/detail|golf/(match/active|hole-stats/mine|stamp-awards|stamp-depth|stamp-share|passport-stats|passport/footprints(/share)?|scan/status|photos/mine|clubs(/[^/]+/courses)?)|${MATCH}(/(hole-stats|checkin|photos))?)$`, "i"),
+    POST: new RegExp(`^/(me/terms|upload|community/(reports|blocks)|golf/match/(create|join)|golf/scan/(card|record)|golf/photos/${UUID}/appeal|${MATCH}/(start|score|finish|abandon|course|hole-stats|checkin|scan|photos))$`, "i"),
+    DELETE: new RegExp(`^/golf/photos/${UUID}$`, "i"),
+};
+export function tossGolfPath(method: string, path: string): "open" | "mine" | null {
+    if (GF_MINE[method]?.test(path)) return "mine";
+    return method === "GET" && GF_OPEN.test(path) ? "open" : null;
 }

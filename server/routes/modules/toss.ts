@@ -5,6 +5,7 @@
  *  PATCH /name { name }      대전에서 보일 이름
  *  /sim/…                    허용한 길(lib/tossGuest tossPathAllowed)만 기존 simMatch 라우터로 넘긴다 — 규칙 · 판정은 한 벌이다
  *  /hk/…                     등산 미니앱 — 허용한 길(tossHikingPath)만 기존 등산 · 둘레길 · 축제 라우터로 넘긴다
+ *  /gf/…                     골프 미니앱 — 허용한 길(tossGolfPath)만 기존 골프 · 골프장 · 선수 랭킹 · 축제 라우터로 넘긴다
  *
  * 쿠키는 읽지도 쓰지도 않는다. 신원은 Authorization 토큰뿐이라, 남의 사이트가 방문자의 랭큐 쿠키로 이 길을 부를 수 없다.
  */
@@ -15,10 +16,17 @@ import { asyncHandler } from "../../utils/asyncHandler.js";
 import { screenMemberProfile } from "../../utils/crewModeration.js";
 import { SUSPENDED_TEXT, isMemberSuspended } from "../../middleware/terms.js";
 import { ACCOUNT_SUSPENDED_CODE } from "../../../shared/terms.js";
-import { exchangeTossCode, packTossSession, readTossSession, tossAppOf, tossHikingPath, tossKeyDigest, tossOriginAllowed, tossPathAllowed, TOSS_SESSION_MS } from "../../lib/tossGuest.js";
+import { exchangeTossCode, packTossSession, readTossSession, tossAppOf, tossGolfPath, tossHikingPath, tossKeyDigest, tossOriginAllowed, tossPathAllowed, TOSS_SESSION_MS } from "../../lib/tossGuest.js";
 import { findOrCreateTossGuest } from "../../storage/tossGuests.js";
 import { HIKING_PHOTO_CATEGORY, HIKING_THUMB_CATEGORY } from "../../../shared/hikingPhotos.js";
+import { GOLF_PHOTO_CATEGORIES } from "../../../shared/golfPhoto.js";
+import { requireGolfAccess } from "../../middleware/golfAccess.js";
+import communityRouter from "./community.js";
 import festivalsRouter from "./festivals.js";
+import gameRouter from "./game.js";
+import golfRouter from "./golf.js";
+import golfCoursesRouter from "./golfCourses.js";
+import golfRankRouter from "./golfRank.js";
 import hikingRouter from "./hiking.js";
 import hikingGoalsRouter from "./hikingGoals.js";
 import hikingMarksRouter from "./hikingMarks.js";
@@ -112,13 +120,14 @@ const hk = Router();
 hk.use("/hiking", hikingRouter, hikingWishesRouter, hikingGoalsRouter, hikingMarksRouter);
 hk.use("/trails", trailsRouter);
 hk.use("/festivals", festivalsRouter);
-hk.post("/upload", (req: any, res: any, next: any) => {
-    if (![HIKING_PHOTO_CATEGORY, HIKING_THUMB_CATEGORY].includes(req.body?.category)) return sendError(res, 400, "err.member.imageRequired");
+const photoOnly = (ok: (category: unknown) => boolean) => (req: any, res: any, next: any) => {
+    if (!ok(req.body?.category)) return sendError(res, 400, "err.member.imageRequired");
     const key = `toss-upload:${req.userId}`;
     if (overLimit(key, UPLOAD.max, UPLOAD.windowMs)) return sendError(res, 429, "err.common.retryLater", "TOO_MANY");
     countHit(key, UPLOAD.windowMs);
     next();
-}, memberRouter);
+};
+hk.post("/upload", photoOnly((c) => c === HIKING_PHOTO_CATEGORY || c === HIKING_THUMB_CATEGORY), memberRouter);
 router.use("/hk", (req: any, res: any, next: any) => {
     const kind = tossHikingPath(req.method, req.path);
     if (!kind) return sendError(res, 404, "없는 길이에요");
@@ -129,5 +138,39 @@ router.use("/hk", (req: any, res: any, next: any) => {
     if (req.method === "POST" && req.path === "/hiking/photos") req.body = { ...req.body, isPublic: false };
     next();
 }, hk, (_req: any, res: any) => sendError(res, 404, "없는 길이에요"));
+
+// ── 골프 미니앱 ── 라운드 · 도장 · 여권은 랭큐 골프와 한 벌이다(랭큐 회원과 같은 라운드에 들 수 있다).
+// 타당(포인트) 게임은 만들지 못하고, 사진은 늘 '나와 동반자만'이다 — 약관 동의 · 신고 · 차단은 랭큐와 같은 길을 쓴다.
+const SCAN = { max: 10, windowMs: 60 * 60_000 };     // 스코어카드 읽기는 한 장마다 돈이 든다
+const gf = Router();
+gf.post("/golf/match/create", (req: any, _res: any, next: any) => {
+    const { stake: _s, useDouble: _u, doublingMode: _d, birdieAmount: _b, eagleAmount: _e, ...rest } = req.body ?? {};
+    req.body = { ...rest, gameMode: "stroke" };
+    next();
+});
+gf.post(["/golf/scan/card", "/golf/match/:id/scan"], (req: any, res: any, next: any) => {
+    const key = `toss-scan:${req.userId}`;
+    if (overLimit(key, SCAN.max, SCAN.windowMs)) return sendError(res, 429, "스코어카드를 잠깐 많이 올렸어요. 한 시간 뒤에 다시 해 주세요", "TOO_MANY");
+    countHit(key, SCAN.windowMs);
+    next();
+});
+gf.post("/golf/match/:id/photos", (req: any, _res: any, next: any) => { req.body = { ...req.body, isPublic: false }; next(); });
+gf.use("/golf", ...requireGolfAccess, golfRouter);
+gf.use("/golf-courses", golfCoursesRouter);
+gf.use("/golf-rank", golfRankRouter);
+gf.use("/festivals", festivalsRouter);
+gf.use("/community", (req: any, res: any, next: any) => {
+    if (req.path === "/reports" && req.body?.targetType !== "golf_photo") return sendError(res, 400, "err.community.badReportTarget");
+    next();
+}, communityRouter);
+gf.post("/upload", photoOnly((c) => typeof c === "string" && GOLF_PHOTO_CATEGORIES.has(c)), memberRouter);
+gf.use(gameRouter, memberRouter);      // /history · /me · /me/terms — 위 허용 목록이 그 밖의 길을 이미 막았다
+router.use("/gf", (req: any, res: any, next: any) => {
+    const kind = tossGolfPath(req.method, req.path);
+    if (!kind) return sendError(res, 404, "없는 길이에요");
+    if (kind === "mine") return guest(req, res, next);
+    req.cookies = {}; req.signedCookies = {};
+    next();
+}, gf, (_req: any, res: any) => sendError(res, 404, "없는 길이에요"));
 
 export default router;
