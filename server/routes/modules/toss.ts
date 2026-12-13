@@ -1,0 +1,100 @@
+/**
+ * /api/toss — 토스 앱인토스 미니앱(한큐)의 '같이 치기'(2026-12-14). 토스 손님이 랭큐 회원과 **같은 방 · 같은 대전**을 쓴다.
+ *
+ *  POST /login { code }      토스 일회용 코드 → 손님 회원(없으면 만든다) + 토큰
+ *  PATCH /name { name }      대전에서 보일 이름
+ *  /sim/…                    허용한 길(lib/tossGuest tossPathAllowed)만 기존 simMatch 라우터로 넘긴다 — 규칙 · 판정은 한 벌이다
+ *
+ * 쿠키는 읽지도 쓰지도 않는다. 신원은 Authorization 토큰뿐이라, 남의 사이트가 방문자의 랭큐 쿠키로 이 길을 부를 수 없다.
+ */
+import { Router, type NextFunction, type Response } from "express";
+import { storage } from "../../storage/index.js";
+import { sendError, sendSuccess } from "../../utils/response.js";
+import { asyncHandler } from "../../utils/asyncHandler.js";
+import { screenMemberProfile } from "../../utils/crewModeration.js";
+import { SUSPENDED_TEXT, isMemberSuspended } from "../../middleware/terms.js";
+import { ACCOUNT_SUSPENDED_CODE } from "../../../shared/terms.js";
+import { exchangeTossCode, packTossSession, readTossSession, tossKeyDigest, tossOriginAllowed, tossPathAllowed, TOSS_SESSION_MS } from "../../lib/tossGuest.js";
+import { findOrCreateTossGuest } from "../../storage/tossGuests.js";
+import simMatchRouter, { countHit, overLimit } from "./simMatch.js";
+
+const router = Router();
+const LOGIN = { max: 30, windowMs: 60_000 };      // 주소마다 — 통신사 공용 주소를 여럿이 나눠 쓰므로 넉넉히
+const RENAME = { max: 10, windowMs: 60 * 60_000 };
+export const TOSS_NAME_MAX = 10;
+
+router.use((req: any, res: Response, next: NextFunction) => {
+    const origin = req.headers.origin;
+    res.setHeader("Vary", "Origin");
+    res.setHeader("Cache-Control", "private, no-store");
+    if (tossOriginAllowed(origin)) {
+        res.setHeader("Access-Control-Allow-Origin", origin);
+        res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH");
+        res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
+        res.setHeader("Access-Control-Max-Age", "600");
+    }
+    if (req.method === "OPTIONS") return res.status(204).end();
+    next();
+});
+
+const clientIp = (req: any): string => (String(req.headers["x-forwarded-for"] ?? "").split(",")[0].trim() || req.ip || "?").slice(0, 64);
+
+router.post("/login", asyncHandler(async (req: any, res: any) => {
+    const key = `toss-login:${clientIp(req)}`;
+    if (overLimit(key, LOGIN.max, LOGIN.windowMs)) return sendError(res, 429, "err.common.retryLater", "TOO_MANY");
+    countHit(key, LOGIN.windowMs);
+    const got = await exchangeTossCode(req.body?.code);
+    if (!got.ok) {
+        if (got.reason === "bad-code" || got.reason === "rejected") return sendError(res, 401, "err.common.loginRequired", "TOSS_REJECTED");
+        return sendError(res, 503, "err.common.retryLater", got.reason === "not-configured" ? "TOSS_NOT_CONFIGURED" : "TOSS_UNREACHABLE");
+    }
+    const { member, isNew } = await findOrCreateTossGuest(tossKeyDigest(got.anonKey));
+    if (await isMemberSuspended(member.id)) return sendError(res, 403, SUSPENDED_TEXT, ACCOUNT_SUSPENDED_CODE);
+    const token = packTossSession(member.id, Date.now());
+    if (!token) return sendError(res, 503, "err.common.retryLater", "TOSS_NOT_CONFIGURED");
+    await storage.incrementVisitCount(member.id);
+    return sendSuccess(res, { token, expiresIn: TOSS_SESSION_MS, name: member.name, isNew });
+}));
+
+// 정지는 늦어도 1분 안에 먹는다. 대전 화면이 1~2초마다 묻는 길이라 매번 DB 를 읽지 않는다
+const okUntil = new Map<string, number>();
+const guest = asyncHandler(async (req: any, res: any, next: any) => {
+    const token = /^Bearer (\S+)$/.exec(String(req.headers.authorization ?? ""))?.[1];
+    const id = readTossSession(token, Date.now());
+    if (!id) return sendError(res, 401, "err.common.loginRequired", "TOSS_SESSION");
+    if ((okUntil.get(id) ?? 0) < Date.now()) {
+        if (await isMemberSuspended(id)) return sendError(res, 403, SUSPENDED_TEXT, ACCOUNT_SUSPENDED_CODE);
+        if (okUntil.size > 5000) okUntil.clear();
+        okUntil.set(id, Date.now() + 60_000);
+    }
+    // 브라우저가 실어 온 쿠키는 버리고 토큰의 사람으로만 — 기존 라우트의 requireAuth 가 이 값을 읽는다
+    req.cookies = {};
+    req.signedCookies = { hiq_user_id: id };
+    req.userId = id;
+    next();
+});
+
+router.patch("/name", guest, asyncHandler(async (req: any, res: any) => {
+    const name = typeof req.body?.name === "string" ? req.body.name.normalize("NFC").replace(/\s+/g, " ").trim() : "";
+    const len = [...name].length;
+    if (len < 2 || len > TOSS_NAME_MAX || /[\p{C}]/u.test(name)) return sendError(res, 400, "err.sim.badInput", "BAD_NAME");
+    const key = `toss-name:${req.userId}`;
+    if (overLimit(key, RENAME.max, RENAME.windowMs)) return sendError(res, 429, "err.sim.tooManyTries", "TOO_MANY");
+    countHit(key, RENAME.windowMs);
+    const screened = screenMemberProfile({ name });
+    if (!screened.ok) return sendError(res, 400, screened.reason, "NAME_FILTERED");
+    await storage.updateMember(req.userId, { name });
+    return sendSuccess(res, { name });
+}));
+
+router.use("/sim", (req: any, res: any, next: any) => {
+    if (!tossPathAllowed(req.method, req.path)) return sendError(res, 404, "err.sim.matchNotFound");
+    next();
+}, guest, (req: any, res: any, next: any) => {
+    // simMatch 의 길은 /sim/… 로 시작한다 — 여기서 떼인 앞부분을 되돌려 넘긴다
+    const url = req.url;
+    req.url = `/sim${url}`;
+    simMatchRouter(req, res, (e?: unknown) => { req.url = url; if (e) return next(e); return sendError(res, 404, "err.sim.matchNotFound"); });
+});
+
+export default router;
