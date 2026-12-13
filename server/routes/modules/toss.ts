@@ -4,6 +4,7 @@
  *  POST /login { code }      토스 일회용 코드 → 손님 회원(없으면 만든다) + 토큰
  *  PATCH /name { name }      대전에서 보일 이름
  *  /sim/…                    허용한 길(lib/tossGuest tossPathAllowed)만 기존 simMatch 라우터로 넘긴다 — 규칙 · 판정은 한 벌이다
+ *  /hk/…                     등산 미니앱 — 허용한 길(tossHikingPath)만 기존 등산 · 둘레길 · 축제 라우터로 넘긴다
  *
  * 쿠키는 읽지도 쓰지도 않는다. 신원은 Authorization 토큰뿐이라, 남의 사이트가 방문자의 랭큐 쿠키로 이 길을 부를 수 없다.
  */
@@ -14,8 +15,16 @@ import { asyncHandler } from "../../utils/asyncHandler.js";
 import { screenMemberProfile } from "../../utils/crewModeration.js";
 import { SUSPENDED_TEXT, isMemberSuspended } from "../../middleware/terms.js";
 import { ACCOUNT_SUSPENDED_CODE } from "../../../shared/terms.js";
-import { exchangeTossCode, packTossSession, readTossSession, tossKeyDigest, tossOriginAllowed, tossPathAllowed, TOSS_SESSION_MS } from "../../lib/tossGuest.js";
+import { exchangeTossCode, packTossSession, readTossSession, tossAppOf, tossHikingPath, tossKeyDigest, tossOriginAllowed, tossPathAllowed, TOSS_SESSION_MS } from "../../lib/tossGuest.js";
 import { findOrCreateTossGuest } from "../../storage/tossGuests.js";
+import { HIKING_PHOTO_CATEGORY, HIKING_THUMB_CATEGORY } from "../../../shared/hikingPhotos.js";
+import festivalsRouter from "./festivals.js";
+import hikingRouter from "./hiking.js";
+import hikingGoalsRouter from "./hikingGoals.js";
+import hikingMarksRouter from "./hikingMarks.js";
+import hikingWishesRouter from "./hikingWishes.js";
+import memberRouter from "./member.js";
+import trailsRouter from "./trails.js";
 import simMatchRouter, { countHit, overLimit } from "./simMatch.js";
 
 const router = Router();
@@ -29,7 +38,7 @@ router.use((req: any, res: Response, next: NextFunction) => {
     res.setHeader("Cache-Control", "private, no-store");
     if (tossOriginAllowed(origin)) {
         res.setHeader("Access-Control-Allow-Origin", origin);
-        res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH");
+        res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE");
         res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
         res.setHeader("Access-Control-Max-Age", "600");
     }
@@ -43,7 +52,7 @@ router.post("/login", asyncHandler(async (req: any, res: any) => {
     const key = `toss-login:${clientIp(req)}`;
     if (overLimit(key, LOGIN.max, LOGIN.windowMs)) return sendError(res, 429, "err.common.retryLater", "TOO_MANY");
     countHit(key, LOGIN.windowMs);
-    const got = await exchangeTossCode(req.body?.code);
+    const got = await exchangeTossCode(req.body?.code, tossAppOf(req.headers.origin));
     if (!got.ok) {
         if (got.reason === "bad-code" || got.reason === "rejected") return sendError(res, 401, "err.common.loginRequired", "TOSS_REJECTED");
         return sendError(res, 503, "err.common.retryLater", got.reason === "not-configured" ? "TOSS_NOT_CONFIGURED" : "TOSS_UNREACHABLE");
@@ -96,5 +105,29 @@ router.use("/sim", (req: any, res: any, next: any) => {
     req.url = `/sim${url}`;
     simMatchRouter(req, res, (e?: unknown) => { req.url = url; if (e) return next(e); return sendError(res, 404, "err.sim.matchNotFound"); });
 });
+
+// ── 등산 미니앱 ── 규칙 · 저장은 랭큐 등산과 한 벌이다. 사진은 늘 '나만 보기'로 적는다(그 앱에는 공개 · 신고 화면이 없다)
+const UPLOAD = { max: 60, windowMs: 60 * 60_000 };
+const hk = Router();
+hk.use("/hiking", hikingRouter, hikingWishesRouter, hikingGoalsRouter, hikingMarksRouter);
+hk.use("/trails", trailsRouter);
+hk.use("/festivals", festivalsRouter);
+hk.post("/upload", (req: any, res: any, next: any) => {
+    if (![HIKING_PHOTO_CATEGORY, HIKING_THUMB_CATEGORY].includes(req.body?.category)) return sendError(res, 400, "err.member.imageRequired");
+    const key = `toss-upload:${req.userId}`;
+    if (overLimit(key, UPLOAD.max, UPLOAD.windowMs)) return sendError(res, 429, "err.common.retryLater", "TOO_MANY");
+    countHit(key, UPLOAD.windowMs);
+    next();
+}, memberRouter);
+router.use("/hk", (req: any, res: any, next: any) => {
+    const kind = tossHikingPath(req.method, req.path);
+    if (!kind) return sendError(res, 404, "없는 길이에요");
+    if (kind === "mine") return guest(req, res, next);
+    req.cookies = {}; req.signedCookies = {};
+    next();
+}, (req: any, _res: any, next: any) => {
+    if (req.method === "POST" && req.path === "/hiking/photos") req.body = { ...req.body, isPublic: false };
+    next();
+}, hk, (_req: any, res: any) => sendError(res, 404, "없는 길이에요"));
 
 export default router;

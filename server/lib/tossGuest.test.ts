@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { exchangeTossCode, packTossSession, parseExchange, readPem, readTossSession, tossDevLogin, tossKeyDigest, tossOriginAllowed, tossPathAllowed, TOSS_SESSION_MS } from "./tossGuest.js";
+import { exchangeTossCode, packTossSession, parseExchange, readPem, readTossSession, tossAppOf, tossDevLogin, tossHikingPath, tossKeyDigest, tossOriginAllowed, tossPathAllowed, TOSS_SESSION_MS } from "./tossGuest.js";
 import { isLoginPhone, isTossGuestPhone, TOSS_PHONE_PREFIX } from "../../shared/loginPhone.js";
 
 const ID = "11111111-2222-4333-8444-555555555555", NOW = 1_800_000_000_000;
@@ -70,6 +70,20 @@ describe("열어 둔 곳", () => {
         for (const [m, p] of [["GET", "/rooms"], ["GET", "/matches"], ["GET", "/handicap"], ["GET", "/matches/code/ABC123"], ["GET", `/matches/${ID}`], ["GET", `/matches/${ID}/shots`], ["GET", `/matches/${ID}/chats`],
             ["POST", "/matches"], ["POST", "/matches/code/ABC123/join"], ["POST", `/matches/${ID}/join`], ["POST", `/matches/${ID}/shots`], ["POST", `/matches/${ID}/chats/3/report`]]) expect(tossPathAllowed(m, p), `${m} ${p}`).toBe(true);
         for (const [m, p] of [["GET", "/opponents"], ["GET", "/watch"], ["POST", `/matches/${ID}/invite`], ["GET", `/matches/${ID}/rapport`], ["DELETE", `/matches/${ID}`], ["GET", "/../me"], ["POST", "/cup"], ["GET", "/rooms/x"]]) expect(tossPathAllowed(m, p), `${m} ${p}`).toBe(false);
+    });
+});
+
+describe("등산 미니앱", () => {
+    it("부른 출처로 앱을 가른다", () => {
+        expect(tossAppOf("https://rankue-hiking.private-apps.tossmini.com")).toBe("hiking");
+        expect(tossAppOf("https://onecue.apps.tossmini.com")).toBe("cue");
+        expect(tossAppOf(undefined)).toBe("cue");
+        expect(tossOriginAllowed("https://rankue-hiking.apps.tossmini.com")).toBe(true);
+    });
+    it("누구나 보는 것과 내 것을 가르고, 나머지는 닫는다", () => {
+        for (const p of ["/hiking/hub", "/hiking/mountains", "/hiking/mountains/bukhansan", "/hiking/mountains/bukhansan/weather", "/hiking/featured-photos", "/trails", "/trails/haeparang/1", "/festivals", "/festivals/picks", "/festivals/123/weather"]) expect(tossHikingPath("GET", p), p).toBe("open");
+        for (const [m, p] of [["GET", "/hiking/me/stamps"], ["GET", "/hiking/me/goal"], ["GET", "/trails/me"], ["POST", "/hiking/summits"], ["POST", "/hiking/summits/record-many"], ["POST", "/upload"], ["PUT", "/hiking/mountains/x/wish"], ["DELETE", "/hiking/mountains/x/wish"], ["DELETE", "/hiking/photos/1"]]) expect(tossHikingPath(m, p), `${m} ${p}`).toBe("mine");
+        for (const [m, p] of [["GET", "/me"], ["GET", "/hiking/crews/1/summits"], ["GET", "/hiking/crews/1/wishes"], ["GET", "/hiking/recent-photos"], ["GET", "/hiking/mountains/x/photos"], ["PUT", "/hiking/photos/1/cheer"], ["PATCH", "/hiking/photos/1"], ["POST", "/hiking/map-load"], ["GET", "/hiking/../me"], ["PATCH", "/me"], ["GET", "/admin/stats"]]) expect(tossHikingPath(m, p), `${m} ${p}`).toBeNull();
     });
 });
 

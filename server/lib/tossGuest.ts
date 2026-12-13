@@ -26,8 +26,17 @@ export function readPem(raw: string | undefined): string | null {
     return pem.includes("-----BEGIN") ? pem : null;
 }
 
-function readKeys(): { cert: string; key: string } | null {
-    const cert = readPem(process.env.TOSS_MTLS_CERT), key = readPem(process.env.TOSS_MTLS_KEY);
+/**
+ * 미니앱마다 인증서가 다르다 — 어느 앱에서 온 코드인지는 부른 출처로 안다(화면이 보낸 글자를 믿지 않는다).
+ * 한큐(onecue)는 TOSS_MTLS_CERT · KEY, 등산은 TOSS_HIKING_MTLS_CERT · KEY.
+ */
+export type TossApp = "cue" | "hiking";
+const KEY_ENV: Readonly<Record<TossApp, readonly [string, string]>> = {
+    cue: ["TOSS_MTLS_CERT", "TOSS_MTLS_KEY"],
+    hiking: ["TOSS_HIKING_MTLS_CERT", "TOSS_HIKING_MTLS_KEY"],
+};
+function readKeys(app: TossApp): { cert: string; key: string } | null {
+    const cert = readPem(process.env[KEY_ENV[app][0]]), key = readPem(process.env[KEY_ENV[app][1]]);
     return cert && key ? { cert, key } : null;
 }
 
@@ -48,10 +57,10 @@ export function parseExchange(status: number, body: string): TossExchange {
     return { ok: false, reason: status === 200 || status === 400 ? "rejected" : "upstream" };
 }
 
-export async function exchangeTossCode(code: unknown): Promise<TossExchange> {
+export async function exchangeTossCode(code: unknown, app: TossApp = "cue"): Promise<TossExchange> {
     if (typeof code !== "string" || !code || code.length > CODE_MAX) return { ok: false, reason: "bad-code" };
     if (tossDevLogin() && /^dev:[a-z0-9]{1,20}$/.test(code)) return { ok: true, anonKey: `local-only-${code}` };
-    const keys = readKeys();
+    const keys = readKeys(app);
     if (!keys) return { ok: false, reason: "not-configured" };
     const payload = JSON.stringify({ code });
     return new Promise<TossExchange>((resolve) => {
@@ -113,7 +122,9 @@ export function readTossSession(token: unknown, nowMs: number): string | null {
 }
 
 /** 부를 수 있는 출처 — 미니앱의 운영 · QR 시험 주소만. 개발 서버에서만 localhost 를 더한다 */
-const ORIGINS = new Set(["https://onecue.apps.tossmini.com", "https://onecue.private-apps.tossmini.com"]);
+const APP_NAMES: Readonly<Record<string, TossApp>> = { onecue: "cue", "rankue-hiking": "hiking" };
+const ORIGINS = new Map<string, TossApp>(Object.entries(APP_NAMES).flatMap(([name, app]) => [[`https://${name}.apps.tossmini.com`, app], [`https://${name}.private-apps.tossmini.com`, app]] as [string, TossApp][]));
+export const tossAppOf = (origin: unknown): TossApp => (typeof origin === "string" && ORIGINS.get(origin)) || "cue";
 export function tossOriginAllowed(origin: unknown): origin is string {
     if (typeof origin !== "string") return false;
     return ORIGINS.has(origin) || (tossDevLogin() && /^http:\/\/localhost:\d{2,5}$/.test(origin));
@@ -129,3 +140,19 @@ const OPEN: Record<string, RegExp> = {
     POST: new RegExp(`^/(matches|matches/code/[^/]+/join|${ID}/(join|report|rps|timeout|shots|chat|resign|claim|aim|rematch)|${ID}/chats/\\d{1,6}/(report|block))$`, "i"),
 };
 export const tossPathAllowed = (method: string, path: string): boolean => !!OPEN[method]?.test(path);
+
+/**
+ * 등산 미니앱에 여는 길(/api/toss/hk/… → /api/hiq/…). 크루 · 응원 · 사진 공개 · 카카오 지도는 열지 않는다.
+ * open = 누구나 보는 것(토큰 없이), mine = 그 손님의 것(토큰이 있어야 한다). 새 길은 여기 적기 전에는 열리지 않는다.
+ */
+const HK_OPEN = /^\/(hiking\/(hub|mountains|points|summits-now|featured-photos|mountains\/[^/]+(\/(weather|nearby))?)|trails(\/[^/]+\/[^/]+(\/weather)?)?|festivals(\/(picks|layer|[^/]+(\/weather)?))?)$/;
+const HK_MINE: Readonly<Record<string, RegExp>> = {
+    GET: /^\/(hiking\/me\/(stamps|trips|goal|wishes|marks|photos|album)|trails\/me|trails\/[^/]+\/[^/]+\/share)$/,
+    POST: /^\/(hiking\/(summits|summits\/record|summits\/record-many|trips|photos|me\/marks)|trails\/[^/]+\/[^/]+\/check|upload)$/,
+    PUT: /^\/hiking\/(me\/goal|mountains\/[^/]+\/wish)$/,
+    DELETE: /^\/hiking\/(me\/marks\/[^/]+|summits\/[^/]+|photos\/[^/]+|mountains\/[^/]+\/wish)$/,
+};
+export function tossHikingPath(method: string, path: string): "open" | "mine" | null {
+    if (HK_MINE[method]?.test(path)) return "mine";
+    return method === "GET" && HK_OPEN.test(path) ? "open" : null;
+}
