@@ -5,6 +5,7 @@ import superRouter from "./routes/modules/super.js";
 import errorsRouter from "./routes/modules/errors.js";
 import visitsRouter from "./routes/modules/visits.js";
 import uiEventsRouter from "./routes/modules/uiEvents.js";
+import tossRouter from "./routes/modules/toss.js";
 import cronRouter from "./routes/modules/cron.js";
 import { registerSitemap } from "./sitemap.js";
 import { registerRss } from "./rss.js";
@@ -33,6 +34,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // (프론트 변경에 맞춰 경로를 /api/hiq -> /api 로 줄일 수도 있지만,
   //  일단 기존 코드 호환성을 위해 /api/hiq 유지를 추천합니다)
   app.use("/api/hiq", hiqRouter);
+
+  // 토스 앱인토스 미니앱(한큐)의 '같이 치기' (/api/toss) — 다른 출처에서 오고 쿠키 대신 토큰을 쓴다
+  app.use("/api/toss", tossRouter);
 
   // 슈퍼관리자 요약 (/api/super-summary) — 외부 모니터링용이라 /api/hiq 밖에 마운트
   app.use("/api", superRouter);
