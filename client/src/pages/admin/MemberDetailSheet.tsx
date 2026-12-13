@@ -29,7 +29,7 @@ import { VISIT_STRIP_DAYS, visitCellLabel, type VisitCell, type VisitStrip } fro
 import MemberGamesDialog from "./MemberGamesDialog";
 import MemberActivitySheet from "./MemberActivitySheet";
 import MemberSportsSection from "./MemberSportsSection";
-import { MemberAvatar, PlatformIcon, CountryFlag, Pill, kstDate, lastSeenLabel, lastSeenTone, isRealPhone, phoneLabel, isKstToday, SHEET_SAFE_TOP, SportChip } from "./adminUtils";
+import { MemberAvatar, PlatformIcon, CountryFlag, Pill, kstDate, lastSeenLabel, lastSeenTone, isRealPhone, phoneLabel, TossBadge, isKstToday, SHEET_SAFE_TOP, SportChip } from "./adminUtils";
 import { TODAY_ACTIVE_KEY } from "./TodayActiveView";
 import { appConfirm, appAlert } from "@/components/AppDialog";
 import { useT } from "@/lib/i18n";
@@ -461,6 +461,7 @@ export default function MemberDetailSheet({ member, onClose }: { member: AdminMe
                                     <div className="min-w-0">
                                         <SheetTitle className="flex items-center gap-1.5 text-[18px] font-black text-[rgba(0,0,0,0.87)]">
                                             <span className="truncate">{m.name}</span>
+                                            <TossBadge phone={m.phone} />
                                             <SportChip sport={m.primarySport} />
                                             {banned && <span className="shrink-0 rounded-full bg-red-500/10 px-2 py-0.5 text-[11px] font-bold text-red-600">정지됨</span>}
                                             {isStaff && <span className="shrink-0 rounded-full bg-black/[0.06] px-2 py-0.5 text-[11px] font-bold text-black/60">{adminRoleLabel(role)}</span>}

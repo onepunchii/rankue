@@ -46,7 +46,7 @@ export function isKakaoSignupPhone(phone: unknown): boolean {
 /**
  * 토스 앱인토스(미니앱 'onecue')에서 '같이 치기'로 들어온 손님의 회원 행 phone 자리표시자(2026-12-14 오너: "토스 진입자는 우리 디비에 토스쪽이라고").
  * 이 접두가 곧 **토스 손님 표시**다 — 열을 새로 만들지 않아 DB 변경이 없다. 뒤에 붙는 것은 토스 익명 키가 아니라 그 요약(sha256)이다.
- * "social:" 로 시작하므로 전화번호 로그인은 이 꼴을 받지 않고(isLoginPhone), 어드민은 '소셜 로그인'으로 다룬다.
+ * "social:" 로 시작하므로 전화번호 로그인은 이 꼴을 받지 않고(isLoginPhone), 어드민은 '토스'로 구분해 보여 준다(adminUtils TossBadge · phoneLabel).
  */
 export const TOSS_PHONE_PREFIX = `${SOCIAL_PHONE_PREFIX}toss:`;
 export function isTossGuestPhone(phone: unknown): boolean {

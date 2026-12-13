@@ -5,6 +5,7 @@ import { useState } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { flagEmoji } from "@/lib/flag";
 import { LucideExternalLink, LucideX } from "@/lib/icons";
+import { isTossGuestPhone } from "@shared/loginPhone";
 
 const KST_TIME = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const KST_DATE = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", year: "2-digit", month: "2-digit", day: "2-digit" });
@@ -68,9 +69,16 @@ export function isRealPhone(phone: string | null | undefined): boolean {
     return !!phone && !String(phone).startsWith("social:");
 }
 
-/** 표시용 전화번호: 소셜 가입이면 "소셜 로그인" */
+/** 토스 미니앱(한큐)에서 들어온 회원 — 이름을 바꿔도 알아볼 수 있게 이름 옆에 붙인다(2026-12-14 오너). */
+export function TossBadge({ phone }: { phone: string | null | undefined }) {
+    if (!isTossGuestPhone(phone)) return null;
+    return <span className="shrink-0 rounded-full bg-blue-500/10 px-1.5 text-[10.5px] font-bold text-blue-700">토스</span>;
+}
+
+/** 표시용 전화번호: 토스 미니앱 회원이면 "토스 한큐", 그 밖의 소셜 가입이면 "소셜 로그인" */
 export function phoneLabel(phone: string | null | undefined): string {
     if (!phone) return "-";
+    if (isTossGuestPhone(phone)) return "토스 한큐";
     if (String(phone).startsWith("social:")) return "소셜 로그인";
     return phone;
 }
