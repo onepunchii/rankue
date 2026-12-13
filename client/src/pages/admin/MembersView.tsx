@@ -18,7 +18,8 @@ import { adminRoleLabel } from "@shared/adminRole";
 import { ageBandOf } from "@shared/profileBasics";
 /** 엑셀의 나이대 칸(관리 화면은 한국어 — 설정 화면의 profileBasics.age.* 와 같은 말) */
 const AGE_LABEL: Readonly<Record<string, string>> = { "10s": "10대", "20s": "20대", "30s": "30대", "40s": "40대", "50s": "50대", "60s": "60대 이상" };
-import { MemberAvatar, PlatformIcon, CountryFlag, kstDate, lastSeenLabel, lastSeenTone, daysSince, isKstToday, phoneLabel, KpiTile, ADMIN_STICKY_TOP, SPORT_CHIP, SportChip } from "./adminUtils";
+import { MemberAvatar, PlatformIcon, CountryFlag, kstDate, lastSeenLabel, lastSeenTone, daysSince, isKstToday, phoneLabel, TossBadge, KpiTile, ADMIN_STICKY_TOP, SPORT_CHIP, SportChip } from "./adminUtils";
+import { isTossGuestPhone } from "@shared/loginPhone";
 import RetentionPanel from "./RetentionPanel";
 import type { RetentionReport } from "@shared/retention";
 
@@ -30,7 +31,7 @@ type Activity = {
     retention?: RetentionReport | null;
 };
 
-type Filter = "all" | "today" | "active7" | "dormant" | "new7" | "banned";
+type Filter = "all" | "today" | "active7" | "dormant" | "new7" | "toss" | "banned";
 type Sort = "joined" | "seen" | "rp3" | "rp4" | "visits";
 
 const FILTERS: { id: Filter; label: string; test: (m: AdminMember) => boolean }[] = [
@@ -39,6 +40,7 @@ const FILTERS: { id: Filter; label: string; test: (m: AdminMember) => boolean }[
     { id: "active7", label: "7일 활동", test: (m) => daysSince(m.lastSeenAt) <= 7 },
     { id: "dormant", label: "30일+ 이탈", test: (m) => daysSince(m.lastSeenAt) > 30 },
     { id: "new7", label: "7일 신규", test: (m) => daysSince(m.createdAt) <= 7 },
+    { id: "toss", label: "토스", test: (m) => isTossGuestPhone(m.phone) },
     { id: "banned", label: "정지", test: (m) => m.status === "banned" },
 ];
 
@@ -217,10 +219,14 @@ export default function MembersView({ onOpenId }: {
                                     <span className="min-w-0 flex-1">
                                         <span className="flex items-center gap-1.5">
                                             <span className="font-bold text-[14px] truncate">{m.name}</span>
+                                            <TossBadge phone={m.phone} />
                                             <SportChip sport={m.primarySport} />
                                             {m.status === "banned" && <span className="shrink-0 rounded-full bg-red-500/10 px-1.5 text-[10.5px] font-bold text-red-600">정지</span>}
-                                            <PlatformIcon platform={m.platform} className="text-[12px]" />
-                                            <CountryFlag code={m.countryCode} />
+                                            {/* 토스 미니앱은 한국에서만 열린다 — 기기·국가 대신 이름에 자리를 준다('토스손님 4821' 의 번호가 잘리지 않게) */}
+                                            {!isTossGuestPhone(m.phone) && <>
+                                                <PlatformIcon platform={m.platform} className="text-[12px]" />
+                                                <CountryFlag code={m.countryCode} />
+                                            </>}
                                         </span>
                                         <span className="block text-[12px] text-black/45 tabular-nums truncate">
                                             {phoneLabel(m.phone)} · RP {m.rating3c ?? 0}/{m.rating4c ?? 0}
@@ -260,6 +266,7 @@ export default function MembersView({ onOpenId }: {
                                                 <div className="min-w-0">
                                                     <div className="flex items-center gap-1.5">
                                                         <span className="font-bold text-[rgba(0,0,0,0.87)]">{m.name}</span>
+                                                        <TossBadge phone={m.phone} />
                                                         <SportChip sport={m.primarySport} />
                                                         {m.status === "banned" && <span className="rounded-full bg-red-500/10 px-1.5 text-[10.5px] font-bold text-red-600">정지</span>}
                                                         {adminRoleLabel(m.role) && <span className="rounded-full bg-black/[0.06] px-1.5 text-[10.5px] font-bold text-black/55">{adminRoleLabel(m.role)}</span>}
