@@ -52,3 +52,22 @@ export const TOSS_PHONE_PREFIX = `${SOCIAL_PHONE_PREFIX}toss:`;
 export function isTossGuestPhone(phone: unknown): boolean {
     return typeof phone === "string" && phone.startsWith(TOSS_PHONE_PREFIX);
 }
+
+/**
+ * 크레이지게임즈판 한큐(ONE CUE)에서 '같이 치기'로 들어온 손님(2026-12-17). 토스 손님과 같은 방식 — phone 접두가 곧 표시이고 DB 변경이 없다.
+ * 뒤에 붙는 것은 크레이지게임즈 사용자 번호 또는 그 기기 열쇠의 요약(sha256)이다. 어드민은 '크레이지'로 구분해 보여 준다.
+ */
+export const CG_PHONE_PREFIX = `${SOCIAL_PHONE_PREFIX}cg:`;
+export function isCgGuestPhone(phone: unknown): boolean {
+    return typeof phone === "string" && phone.startsWith(CG_PHONE_PREFIX);
+}
+/** 크레이지게임즈 손님의 들어온 방식 — "user"(그들 계정으로 로그인) · "key"(로그인 없이, 그 브라우저의 열쇠). 그 밖이면 null */
+export function cgLoginKind(phone: unknown): "user" | "key" | null {
+    if (!isCgGuestPhone(phone)) return null;
+    const c = (phone as string).charAt(CG_PHONE_PREFIX.length);
+    return c === "u" ? "user" : c === "k" ? "key" : null;
+}
+/** 앱 밖(토스 · 크레이지게임즈)에서 손님으로 들어온 회원 */
+export function isAppGuestPhone(phone: unknown): boolean {
+    return isTossGuestPhone(phone) || isCgGuestPhone(phone);
+}

@@ -44,7 +44,8 @@ import { rollCups } from "../../services/simCupService.js";
 import { CUP_MATCH } from "../../../shared/simCup.js";
 import { breakRpsPending, breakRpsPick, breakRpsSettle, breakRpsStart, breakRpsView, isRpsHand, parseBreakRps } from "../../../shared/sim/breakRps.js";
 import { liveBrands } from "../../storage/tableBrands.js";
-import { isTossGuestPhone } from "../../../shared/loginPhone.js";
+import { isAppGuestPhone } from "../../../shared/loginPhone.js";
+import { onecueMaskOf } from "../../../shared/onecueMasks.js";
 
 const router = Router();
 
@@ -271,6 +272,8 @@ function publicMatch(m: MatchWithNames, viewerId: string) {
         /** [방장, 게스트]가 입은 상대 · 공(큐 케이스 id, 2026-10-24) — 겨누는 사람의 상대 · 각자 수구의 점 무늬. 겉모습만. 없으면 null */
         shafts: [wornIdOf(m.hostShaft, "shaft"), m.guestId ? wornIdOf(m.guestShaft, "shaft") : null] as const,
         ballSkins: [wornIdOf(m.hostBall, "ball"), m.guestId ? wornIdOf(m.guestBall, "ball") : null] as const,
+        /** [방장, 게스트]가 ONE CUE 에서 고른 탈(shared/onecueMasks, 2026-12-17) — 탈 이름만, 직접 올린 사진 주소는 내보내지 않는다. 없으면 null */
+        masks: [onecueMaskOf(m.hostFace), m.guestId ? onecueMaskOf(m.guestFace) : null] as const,
         myIndex, turn: m.turn, shots: m.shots, version: m.version,
         state: m.state as SessionState | null, balls: m.balls as BallState[] | null,
         /** 선구 가위바위보(2026-11-04, shared/sim/breakRps) — 보는 사람 기준(나 · 상대). 이번 판 상대 손은 공개 전까지 '냈다'만. 없는 대전은 null */
@@ -340,9 +343,9 @@ async function broadcastRoomOpened(hostId: string, hostName: string, m: { id: st
     // 예전엔 제목만 보고 전체 기준으로 막아서, 남이 25분 전에 방을 열었으면 내 방은 알림이 통째로 안 나갔다.
     // 사람이 적은 지금은 서로 다른 사람이 열 때마다 알리는 편이 맞다 — 한 사람이 연달아 여는 것만 막는다.
     if (await storage.simMatch.recentPublicRoomsByHost(hostId, ROOM_BROADCAST_QUIET_MIN, m.id) > 0) return 0;
-    // 토스 손님의 방은 다 합쳐서 한 번(2026-12-14) — 토스에서 몰려온 사람마다 알리면 회원에게 푸시가 쏟아진다
-    if (isTossGuestPhone((await storage.getMemberById(hostId))?.phone)
-        && await storage.simMatch.recentPublicRoomsByTossGuests(ROOM_BROADCAST_QUIET_MIN, m.id) > 0) return 0;
+    // 앱 손님(토스 · 크레이지게임즈)의 방은 다 합쳐서 한 번(2026-12-14 · 12-17) — 밖에서 몰려온 사람마다 알리면 회원에게 푸시가 쏟아진다
+    if (isAppGuestPhone((await storage.getMemberById(hostId))?.phone)
+        && await storage.simMatch.recentPublicRoomsByAppGuests(ROOM_BROADCAST_QUIET_MIN, m.id) > 0) return 0;
     const targets = await storage.notifs.listPushableMembers([hostId], ROOM_BROADCAST_LIMIT);
     // 받는 사람이 수백 명이라 종목·테이블은 조합별 키(body3cDaedae …)로 — 서비스가 각자 언어로 푼다.
     const body = msg(`notif.sim.roomOpened.body${gameKey(m)}`, { name: hostName, target: m.hostTarget });
@@ -613,6 +616,10 @@ async function simAverage(memberId: string, gameType: "3c" | "4c", pointUnit: nu
  */
 async function hostHandiOf(m: MatchWithNames): Promise<number | null> {
     if (m.handicap) return null;
+    return hostDamaOf(m);
+}
+/** 방장의 지금 온라인 다마수(핸디전이든 친선전이든). 방 목록의 '다마 13' — 핸디전 방의 hostTarget 은 만든 쪽이 보낸 숫자라 다마가 아닐 수 있다 */
+async function hostDamaOf(m: MatchWithNames): Promise<number> {
     const pu = pointUnitOf(m.rules as Rules);
     return targetFor((await simAverage(m.hostId, m.gameType, pu)).avg, m.gameType, pu);
 }
@@ -758,7 +765,8 @@ router.get("/sim/rooms", requireAuth, asyncHandler(async (req: AuthRequest, res:
     // 방장이 보고 있는 방을 먼저 — 들어가면 바로 친다. 자리 비운 방장은 알림을 받고 돌아와야 시작된다.
     // 방장 id 는 목록에서만 준다 — 신고·차단(방제와 방장 이름은 누구에게나 보이는 글이다)이 대상을 알아야 한다
     // 친선전 방은 방장의 온라인 핸디를 같이(참가 화면의 '내 다마 미리 보기' — hostHandiOf). 방이 몇 안 돼 한 번에 잰다
-    const out = await Promise.all(rows.map(async (m) => ({ ...publicMatch(m, req.userId!), code: "", hostId: m.hostId, hostHandi: await hostHandiOf(m).catch(() => null) })));
+    // hostDama: 모든 방의 방장 다마수(2026-12-17 크레이지게임즈판 ONE CUE 목록 — 오너: "방목록에 만든사람 핸디가 나오면 좋을거 같고"). 더한 칸이라 앱 목록은 그대로
+    const out = await Promise.all(rows.map(async (m) => { const dama = await hostDamaOf(m).catch(() => null); return { ...publicMatch(m, req.userId!), code: "", hostId: m.hostId, hostHandi: m.handicap ? null : dama, hostDama: dama }; }));
     out.sort((a, b) => Number(b.hostOnline) - Number(a.hostOnline));
     return sendSuccess(res, out);
 }));

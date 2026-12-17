@@ -15,7 +15,7 @@ import { CHAT_PAGE_MAX, chatReject, type ChatReject } from "../../shared/sim/cha
 import { ratingEligibility, ratingDelta, START_RATING, SAME_PAIR_WINDOW_MS, MIN_SHOTS_EACH, AT_FAULT_END_REASONS, type RatingResult } from "../../shared/sim/rating.js";
 import { MONTHLY_MIN_MATCHES, monthlyBoard, monthsWithMatches, replayDeltas, type FinishedMatchRow, type MatchDelta } from "../../shared/simMonthly.js";
 import { tierFor } from "../../shared/sim/rank.js";
-import { TOSS_PHONE_PREFIX } from "../../shared/loginPhone.js";
+import { CG_PHONE_PREFIX, TOSS_PHONE_PREFIX } from "../../shared/loginPhone.js";
 
 /** 이달의 랭킹 재료(끝난 대전 전부)를 잠깐 간직한다 — 서버리스 인스턴스마다 따로이고 1분이면 버린다 */
 const REPLAY_CACHE_MS = 60_000;
@@ -95,6 +95,8 @@ export type MatchWithNames = HiqSimMatch & {
     /** 두 선수가 입은 상대 · 공(큐 케이스, 2026-10-24) — 없으면 null(메이플 상대 · 빨간 점 공) */
     hostShaft?: string | null; guestShaft?: string | null;
     hostBall?: string | null; guestBall?: string | null;
+    /** 두 선수의 프로필 사진 주소(2026-12-17 ONE CUE 탈) — 화면에는 탈 이름만 보낸다(routes simMatch publicMatch) */
+    hostFace?: string | null; guestFace?: string | null;
 };
 
 type NamedRow = {
@@ -102,6 +104,7 @@ type NamedRow = {
     hostRating: number | null; hostRated: number | null; guestRating: number | null; guestRated: number | null;
     hostCue: string | null; guestCue: string | null;
     hostShaft: string | null; guestShaft: string | null; hostBall: string | null; guestBall: string | null;
+    hostFace: string | null; guestFace: string | null;
 };
 /** withNames() 의 한 줄 → 대전 행 + 이름 · 국가 · 레이팅 */
 function named(r: NamedRow): MatchWithNames {
@@ -110,6 +113,7 @@ function named(r: NamedRow): MatchWithNames {
         hostRating: r.hostRating ?? null, hostRated: Number(r.hostRated ?? 0), guestRating: r.guestRating ?? null, guestRated: Number(r.guestRated ?? 0),
         hostCue: r.hostCue ?? null, guestCue: r.guestCue ?? null,
         hostShaft: r.hostShaft ?? null, guestShaft: r.guestShaft ?? null, hostBall: r.hostBall ?? null, guestBall: r.guestBall ?? null,
+        hostFace: r.hostFace ?? null, guestFace: r.guestFace ?? null,
     };
 }
 
@@ -172,6 +176,9 @@ export class SimMatchRepository {
                 guestName: guest.name,
                 hostCountry: hostProfile.countryCode,
                 guestCountry: guestProfile.countryCode,
+                // 이미 잇는 프로필 행의 칸이라 더 드는 조회가 없다
+                hostFace: hostProfile.profileImageUrl,
+                guestFace: guestProfile.profileImageUrl,
                 hostRating: hostLadder.rating, hostRated: hostLadder.matches,
                 guestRating: guestLadder.rating, guestRated: guestLadder.matches,
                 hostCue: heroCueSql(sql`${hiqSimMatches.hostId}`),
@@ -557,14 +564,14 @@ export class SimMatchRepository {
     }
 
     /**
-     * 토스 손님이 최근 N분 안에 연 공개 방 수(2026-12-14). 토스에서 사람이 몰리면 방장마다 한 번씩만 알려도 회원에게 푸시가 쏟아진다 —
-     * 토스 손님의 방은 **다 합쳐서** N분에 한 번만 알린다(simMatch broadcastRoomOpened).
+     * 앱 손님(토스 · 크레이지게임즈)이 최근 N분 안에 연 공개 방 수(2026-12-14, 크레이지게임즈는 12-17). 밖에서 사람이 몰리면 방장마다 한 번씩만 알려도
+     * 회원에게 푸시가 쏟아진다 — 앱 손님의 방은 **다 합쳐서** N분에 한 번만 알린다(simMatch broadcastRoomOpened).
      */
-    async recentPublicRoomsByTossGuests(minutes: number, excludeId: string): Promise<number> {
+    async recentPublicRoomsByAppGuests(minutes: number, excludeId: string): Promise<number> {
         const [row] = await db.select({ n: sql<number>`count(*)::int` }).from(hiqSimMatches)
             .innerJoin(hiqMembers, eq(hiqMembers.id, hiqSimMatches.hostId))
             .where(and(
-                sql`starts_with(${hiqMembers.phone}, ${TOSS_PHONE_PREFIX})`, eq(hiqSimMatches.isPublic, true),
+                sql`(starts_with(${hiqMembers.phone}, ${TOSS_PHONE_PREFIX}) or starts_with(${hiqMembers.phone}, ${CG_PHONE_PREFIX}))`, eq(hiqSimMatches.isPublic, true),
                 sql`${hiqSimMatches.id} <> ${excludeId}`,
                 sql`${hiqSimMatches.createdAt} > now() - make_interval(mins => ${minutes})`,
             ));

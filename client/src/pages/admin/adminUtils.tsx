@@ -5,7 +5,7 @@ import { useState } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { flagEmoji } from "@/lib/flag";
 import { LucideExternalLink, LucideX } from "@/lib/icons";
-import { isTossGuestPhone } from "@shared/loginPhone";
+import { cgLoginKind, isCgGuestPhone, isTossGuestPhone } from "@shared/loginPhone";
 
 const KST_TIME = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const KST_DATE = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", year: "2-digit", month: "2-digit", day: "2-digit" });
@@ -71,14 +71,18 @@ export function isRealPhone(phone: string | null | undefined): boolean {
 
 /** 토스 미니앱(한큐)에서 들어온 회원 — 이름을 바꿔도 알아볼 수 있게 이름 옆에 붙인다(2026-12-14 오너). */
 export function TossBadge({ phone }: { phone: string | null | undefined }) {
+    // 크레이지게임즈판(ONE CUE)에서 들어온 손님도 같은 자리에(2026-12-17)
+    if (isCgGuestPhone(phone)) return <span className="shrink-0 rounded-full bg-violet-500/10 px-1.5 text-[10.5px] font-bold text-violet-700">크레이지</span>;
     if (!isTossGuestPhone(phone)) return null;
     return <span className="shrink-0 rounded-full bg-blue-500/10 px-1.5 text-[10.5px] font-bold text-blue-700">토스</span>;
 }
 
-/** 표시용 전화번호: 토스 미니앱 회원이면 "토스 한큐", 그 밖의 소셜 가입이면 "소셜 로그인" */
+/** 표시용 전화번호: 토스 미니앱 회원이면 "토스 한큐", 크레이지게임즈판이면 "크레이지게임즈 ONE CUE", 그 밖의 소셜 가입이면 "소셜 로그인" */
 export function phoneLabel(phone: string | null | undefined): string {
     if (!phone) return "-";
     if (isTossGuestPhone(phone)) return "토스 한큐";
+    // 그들 계정으로 로그인 · 로그인 없이(그 브라우저의 손님 열쇠) — 손님은 브라우저를 지우면 다른 사람이 된다
+    if (isCgGuestPhone(phone)) { const k = cgLoginKind(phone); return `크레이지게임즈 ONE CUE${k === "user" ? " · 로그인" : k === "key" ? " · 손님" : ""}`; }
     if (String(phone).startsWith("social:")) return "소셜 로그인";
     return phone;
 }
