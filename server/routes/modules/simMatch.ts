@@ -44,7 +44,7 @@ import { rollCups } from "../../services/simCupService.js";
 import { CUP_MATCH } from "../../../shared/simCup.js";
 import { breakRpsPending, breakRpsPick, breakRpsSettle, breakRpsStart, breakRpsView, isRpsHand, parseBreakRps } from "../../../shared/sim/breakRps.js";
 import { liveBrands } from "../../storage/tableBrands.js";
-import { isTossGuestPhone } from "../../../shared/loginPhone.js";
+import { isAppGuestPhone } from "../../../shared/loginPhone.js";
 
 const router = Router();
 
@@ -340,9 +340,9 @@ async function broadcastRoomOpened(hostId: string, hostName: string, m: { id: st
     // 예전엔 제목만 보고 전체 기준으로 막아서, 남이 25분 전에 방을 열었으면 내 방은 알림이 통째로 안 나갔다.
     // 사람이 적은 지금은 서로 다른 사람이 열 때마다 알리는 편이 맞다 — 한 사람이 연달아 여는 것만 막는다.
     if (await storage.simMatch.recentPublicRoomsByHost(hostId, ROOM_BROADCAST_QUIET_MIN, m.id) > 0) return 0;
-    // 토스 손님의 방은 다 합쳐서 한 번(2026-12-14) — 토스에서 몰려온 사람마다 알리면 회원에게 푸시가 쏟아진다
-    if (isTossGuestPhone((await storage.getMemberById(hostId))?.phone)
-        && await storage.simMatch.recentPublicRoomsByTossGuests(ROOM_BROADCAST_QUIET_MIN, m.id) > 0) return 0;
+    // 앱 손님(토스 · 크레이지게임즈)의 방은 다 합쳐서 한 번(2026-12-14 · 12-17) — 밖에서 몰려온 사람마다 알리면 회원에게 푸시가 쏟아진다
+    if (isAppGuestPhone((await storage.getMemberById(hostId))?.phone)
+        && await storage.simMatch.recentPublicRoomsByAppGuests(ROOM_BROADCAST_QUIET_MIN, m.id) > 0) return 0;
     const targets = await storage.notifs.listPushableMembers([hostId], ROOM_BROADCAST_LIMIT);
     // 받는 사람이 수백 명이라 종목·테이블은 조합별 키(body3cDaedae …)로 — 서비스가 각자 언어로 푼다.
     const body = msg(`notif.sim.roomOpened.body${gameKey(m)}`, { name: hostName, target: m.hostTarget });

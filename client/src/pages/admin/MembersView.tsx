@@ -19,7 +19,7 @@ import { ageBandOf } from "@shared/profileBasics";
 /** 엑셀의 나이대 칸(관리 화면은 한국어 — 설정 화면의 profileBasics.age.* 와 같은 말) */
 const AGE_LABEL: Readonly<Record<string, string>> = { "10s": "10대", "20s": "20대", "30s": "30대", "40s": "40대", "50s": "50대", "60s": "60대 이상" };
 import { MemberAvatar, PlatformIcon, CountryFlag, kstDate, lastSeenLabel, lastSeenTone, daysSince, isKstToday, phoneLabel, TossBadge, KpiTile, ADMIN_STICKY_TOP, SPORT_CHIP, SportChip } from "./adminUtils";
-import { isTossGuestPhone } from "@shared/loginPhone";
+import { isCgGuestPhone, isTossGuestPhone } from "@shared/loginPhone";
 import RetentionPanel from "./RetentionPanel";
 import type { RetentionReport } from "@shared/retention";
 
@@ -31,7 +31,7 @@ type Activity = {
     retention?: RetentionReport | null;
 };
 
-type Filter = "all" | "today" | "active7" | "dormant" | "new7" | "toss" | "banned";
+type Filter = "all" | "today" | "active7" | "dormant" | "new7" | "toss" | "cg" | "banned";
 type Sort = "joined" | "seen" | "rp3" | "rp4" | "visits";
 
 const FILTERS: { id: Filter; label: string; test: (m: AdminMember) => boolean }[] = [
@@ -41,6 +41,7 @@ const FILTERS: { id: Filter; label: string; test: (m: AdminMember) => boolean }[
     { id: "dormant", label: "30일+ 이탈", test: (m) => daysSince(m.lastSeenAt) > 30 },
     { id: "new7", label: "7일 신규", test: (m) => daysSince(m.createdAt) <= 7 },
     { id: "toss", label: "토스", test: (m) => isTossGuestPhone(m.phone) },
+    { id: "cg", label: "크레이지", test: (m) => isCgGuestPhone(m.phone) },
     { id: "banned", label: "정지", test: (m) => m.status === "banned" },
 ];
 

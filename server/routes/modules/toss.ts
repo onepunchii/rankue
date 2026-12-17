@@ -2,6 +2,7 @@
  * /api/toss — 토스 앱인토스 미니앱(한큐)의 '같이 치기'(2026-12-14). 토스 손님이 랭큐 회원과 **같은 방 · 같은 대전**을 쓴다.
  *
  *  POST /login { code }      토스 일회용 코드 → 손님 회원(없으면 만든다) + 토큰
+ *  POST /cg/login { token } | { key }  크레이지게임즈판(ONE CUE) — 그들의 사용자 토큰 또는 그 브라우저의 손님 열쇠 → 같은 꼴의 토큰(2026-12-17)
  *  PATCH /name { name }      대전에서 보일 이름
  *  /sim/…                    허용한 길(lib/tossGuest tossPathAllowed)만 기존 simMatch 라우터로 넘긴다 — 규칙 · 판정은 한 벌이다
  *  /hk/…                     등산 미니앱 — 허용한 길(tossHikingPath)만 기존 등산 · 둘레길 · 축제 라우터로 넘긴다
@@ -17,7 +18,8 @@ import { screenMemberProfile } from "../../utils/crewModeration.js";
 import { SUSPENDED_TEXT, isMemberSuspended } from "../../middleware/terms.js";
 import { ACCOUNT_SUSPENDED_CODE } from "../../../shared/terms.js";
 import { exchangeTossCode, packTossSession, readTossSession, tossAppOf, tossGolfPath, tossHikingPath, tossKeyDigest, tossOriginAllowed, tossPathAllowed, TOSS_SESSION_MS } from "../../lib/tossGuest.js";
-import { findOrCreateTossGuest } from "../../storage/tossGuests.js";
+import { findOrCreateCgGuest, findOrCreateTossGuest } from "../../storage/tossGuests.js";
+import { cgDigest, cgGuestKeyOk, cgGuestName, cgOriginAllowed, verifyCgToken } from "../../lib/cgGuest.js";
 import { HIKING_PHOTO_CATEGORY, HIKING_THUMB_CATEGORY } from "../../../shared/hikingPhotos.js";
 import { GOLF_PHOTO_CATEGORIES } from "../../../shared/golfPhoto.js";
 import { requireGolfAccess } from "../../middleware/golfAccess.js";
@@ -38,16 +40,19 @@ import simMatchRouter, { countHit, overLimit } from "./simMatch.js";
 const router = Router();
 const LOGIN = { max: 30, windowMs: 60_000 };      // 주소마다 — 통신사 공용 주소를 여럿이 나눠 쓰므로 넉넉히
 const RENAME = { max: 10, windowMs: 60 * 60_000 };
+// 크레이지게임즈 손님은 열쇠만 있으면 만들어지므로 새 회원 수를 주소마다 따로 묶는다(이미 있는 손님의 로그인은 LOGIN 만)
+const CG_NEW = { max: 20, windowMs: 60 * 60_000 };
 export const TOSS_NAME_MAX = 10;
 
 router.use((req: any, res: Response, next: NextFunction) => {
     const origin = req.headers.origin;
     res.setHeader("Vary", "Origin");
     res.setHeader("Cache-Control", "private, no-store");
-    if (tossOriginAllowed(origin)) {
+    if (tossOriginAllowed(origin) || cgOriginAllowed(origin)) {
         res.setHeader("Access-Control-Allow-Origin", origin);
         res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE");
-        res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
+        // X-Locale — 오류 문구를 그 사람의 언어로(크레이지게임즈판은 5개 언어)
+        res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Locale");
         res.setHeader("Access-Control-Max-Age", "600");
     }
     if (req.method === "OPTIONS") return res.status(204).end();
@@ -66,6 +71,38 @@ router.post("/login", asyncHandler(async (req: any, res: any) => {
         return sendError(res, 503, "err.common.retryLater", got.reason === "not-configured" ? "TOSS_NOT_CONFIGURED" : "TOSS_UNREACHABLE");
     }
     const { member, isNew } = await findOrCreateTossGuest(tossKeyDigest(got.anonKey));
+    if (await isMemberSuspended(member.id)) return sendError(res, 403, SUSPENDED_TEXT, ACCOUNT_SUSPENDED_CODE);
+    const token = packTossSession(member.id, Date.now());
+    if (!token) return sendError(res, 503, "err.common.retryLater", "TOSS_NOT_CONFIGURED");
+    await storage.incrementVisitCount(member.id);
+    return sendSuccess(res, { token, expiresIn: TOSS_SESSION_MS, name: member.name, isNew });
+}));
+
+/** 접속 국가(Vercel 이 붙이는 IP 헤더) — 크레이지게임즈 손님의 국기. 없으면 비운다 */
+const ipCountry = (req: any): string | null => {
+    const cc = String(req.headers["x-vercel-ip-country"] ?? "").toUpperCase().slice(0, 2);
+    return /^[A-Z]{2}$/.test(cc) ? cc : null;
+};
+
+router.post("/cg/login", asyncHandler(async (req: any, res: any) => {
+    const ip = clientIp(req), key = `cg-login:${ip}`;
+    if (overLimit(key, LOGIN.max, LOGIN.windowMs)) return sendError(res, 429, "err.common.retryLater", "TOO_MANY");
+    countHit(key, LOGIN.windowMs);
+    let digest: string, username: string | null = null;
+    if (req.body?.token !== undefined) {
+        const got = await verifyCgToken(req.body.token);
+        if (!got.ok) return got.reason === "unreachable" ? sendError(res, 503, "err.common.retryLater", "CG_UNREACHABLE") : sendError(res, 401, "err.common.loginRequired", "CG_REJECTED");
+        digest = cgDigest("user", got.user.userId); username = got.user.username;
+    } else if (cgGuestKeyOk(req.body?.key)) {
+        digest = cgDigest("key", req.body.key);
+    } else return sendError(res, 400, "err.sim.badInput", "BAD_INPUT");
+    const fresh = `cg-new:${ip}`;
+    const got = await findOrCreateCgGuest(digest, (n) => cgGuestName(username, n), ipCountry(req), () => {
+        if (overLimit(fresh, CG_NEW.max, CG_NEW.windowMs)) return false;
+        countHit(fresh, CG_NEW.windowMs); return true;
+    });
+    if (!got) return sendError(res, 429, "err.common.retryLater", "TOO_MANY");
+    const { member, isNew } = got;
     if (await isMemberSuspended(member.id)) return sendError(res, 403, SUSPENDED_TEXT, ACCOUNT_SUSPENDED_CODE);
     const token = packTossSession(member.id, Date.now());
     if (!token) return sendError(res, 503, "err.common.retryLater", "TOSS_NOT_CONFIGURED");

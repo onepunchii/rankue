@@ -15,7 +15,7 @@ import { CHAT_PAGE_MAX, chatReject, type ChatReject } from "../../shared/sim/cha
 import { ratingEligibility, ratingDelta, START_RATING, SAME_PAIR_WINDOW_MS, MIN_SHOTS_EACH, AT_FAULT_END_REASONS, type RatingResult } from "../../shared/sim/rating.js";
 import { MONTHLY_MIN_MATCHES, monthlyBoard, monthsWithMatches, replayDeltas, type FinishedMatchRow, type MatchDelta } from "../../shared/simMonthly.js";
 import { tierFor } from "../../shared/sim/rank.js";
-import { TOSS_PHONE_PREFIX } from "../../shared/loginPhone.js";
+import { CG_PHONE_PREFIX, TOSS_PHONE_PREFIX } from "../../shared/loginPhone.js";
 
 /** 이달의 랭킹 재료(끝난 대전 전부)를 잠깐 간직한다 — 서버리스 인스턴스마다 따로이고 1분이면 버린다 */
 const REPLAY_CACHE_MS = 60_000;
@@ -557,14 +557,14 @@ export class SimMatchRepository {
     }
 
     /**
-     * 토스 손님이 최근 N분 안에 연 공개 방 수(2026-12-14). 토스에서 사람이 몰리면 방장마다 한 번씩만 알려도 회원에게 푸시가 쏟아진다 —
-     * 토스 손님의 방은 **다 합쳐서** N분에 한 번만 알린다(simMatch broadcastRoomOpened).
+     * 앱 손님(토스 · 크레이지게임즈)이 최근 N분 안에 연 공개 방 수(2026-12-14, 크레이지게임즈는 12-17). 밖에서 사람이 몰리면 방장마다 한 번씩만 알려도
+     * 회원에게 푸시가 쏟아진다 — 앱 손님의 방은 **다 합쳐서** N분에 한 번만 알린다(simMatch broadcastRoomOpened).
      */
-    async recentPublicRoomsByTossGuests(minutes: number, excludeId: string): Promise<number> {
+    async recentPublicRoomsByAppGuests(minutes: number, excludeId: string): Promise<number> {
         const [row] = await db.select({ n: sql<number>`count(*)::int` }).from(hiqSimMatches)
             .innerJoin(hiqMembers, eq(hiqMembers.id, hiqSimMatches.hostId))
             .where(and(
-                sql`starts_with(${hiqMembers.phone}, ${TOSS_PHONE_PREFIX})`, eq(hiqSimMatches.isPublic, true),
+                sql`(starts_with(${hiqMembers.phone}, ${TOSS_PHONE_PREFIX}) or starts_with(${hiqMembers.phone}, ${CG_PHONE_PREFIX}))`, eq(hiqSimMatches.isPublic, true),
                 sql`${hiqSimMatches.id} <> ${excludeId}`,
                 sql`${hiqSimMatches.createdAt} > now() - make_interval(mins => ${minutes})`,
             ));
