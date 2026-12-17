@@ -8,10 +8,10 @@
  *  - 둘 다 원문은 저장하지 않고 요약(sha256)만 회원 행 phone 에 둔다(shared/loginPhone CG_PHONE_PREFIX).
  *  - 환경변수 CRAZYGAMES_GAME_ID 를 넣으면 다른 게임이 받은 토큰은 받지 않는다(없으면 게임은 보지 않는다).
  */
-import { createHash } from "node:crypto";
-import { importSPKI, jwtVerify } from "jose";
+import { createHash, createPublicKey, type KeyObject } from "node:crypto";
+import { jwtVerify } from "jose";
 
-type PublicKey = Awaited<ReturnType<typeof importSPKI>>;
+type PublicKey = KeyObject;
 import { tossDevLogin } from "./tossGuest.js";
 
 const KEY_URL = "https://sdk.crazygames.com/publicKey.json";
@@ -43,9 +43,10 @@ async function publicKey(fresh: boolean): Promise<PublicKey | null> {
     try {
         const r = await fetch(KEY_URL, { signal: ctrl.signal });
         if (!r.ok) return cached?.key ?? null;
+        // 그들의 키는 'RSA PUBLIC KEY'(PKCS#1) 형식이다 — SPKI('PUBLIC KEY')만 받던 탓에 로그인한 사람이 모두 '연결 안 됨'이었다(2026-12-17 미리 보기에서 발견)
         const pem = (await r.json() as { publicKey?: unknown })?.publicKey;
-        if (typeof pem !== "string" || !pem.includes("-----BEGIN PUBLIC KEY-----")) return cached?.key ?? null;
-        cached = { key: await importSPKI(pem, "RS256"), at: Date.now() };
+        if (typeof pem !== "string" || !/-----BEGIN (RSA )?PUBLIC KEY-----/.test(pem)) return cached?.key ?? null;
+        cached = { key: createPublicKey(pem), at: Date.now() };
         return cached.key;
     } catch {
         return cached?.key ?? null;
@@ -79,8 +80,16 @@ export async function verifyCgToken(token: unknown): Promise<CgVerify> {
     return { ok: false, reason: "rejected" };
 }
 
-/** 처음 들어온 사람의 이름 — 크레이지게임즈 이름이 2~10자면 그대로, 아니면 "Guest 1234" */
-export function cgGuestName(username: string | null, n: number): string {
+/**
+ * 크레이지게임즈 이름 — 그들 규칙이 '크레이지게임즈 사용자 이름을 게임에 보일 것'이라 우리 이름 길이(2~10자)보다 길어도 받는다.
+ * 그들이 지어 주는 이름이 'CuckooDemon.MpEq'(16자)처럼 길다. 쓸 수 없는 이름이면 null
+ */
+export const CG_NAME_MAX = 20;
+export function cgUsername(username: string | null | undefined): string | null {
     const u = (username ?? "").normalize("NFC").replace(/\s+/g, " ").trim(), len = [...u].length;
-    return len >= 2 && len <= 10 && !/[\p{C}]/u.test(u) ? u : `Guest ${n}`;
+    return len >= 2 && len <= CG_NAME_MAX && !/[\p{C}]/u.test(u) ? u : null;
+}
+/** 처음 들어온 사람의 이름 — 크레이지게임즈 이름(2~20자)이 있으면 그대로, 아니면 "Guest 1234" */
+export function cgGuestName(username: string | null, n: number): string {
+    return cgUsername(username) ?? `Guest ${n}`;
 }

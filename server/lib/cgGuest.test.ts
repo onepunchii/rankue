@@ -1,8 +1,9 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { createPublicKey } from "node:crypto";
 import { SignJWT, exportSPKI, generateKeyPair } from "jose";
 
 type Pair = Awaited<ReturnType<typeof generateKeyPair>>;
-import { cgDigest, cgGuestKeyOk, cgGuestName, cgOriginAllowed, forgetCgKey, verifyCgToken } from "./cgGuest.js";
+import { cgDigest, cgGuestKeyOk, cgGuestName, cgOriginAllowed, cgUsername, forgetCgKey, verifyCgToken } from "./cgGuest.js";
 import { CG_PHONE_PREFIX, isAppGuestPhone, isCgGuestPhone, isLoginPhone, isTossGuestPhone, TOSS_PHONE_PREFIX } from "../../shared/loginPhone.js";
 
 /**
@@ -52,6 +53,17 @@ describe("크레이지게임즈 사용자 토큰", () => {
         expect((await verifyCgToken(await sign({ userId: "a" }, other.privateKey))).ok).toBe(false);
         expect(served).toHaveBeenCalledTimes(2);
     });
+    it("그들이 실제로 주는 RSA PUBLIC KEY(PKCS#1) 형식도 받는다", async () => {
+        const pkcs1 = createPublicKey(pem).export({ type: "pkcs1", format: "pem" }) as string;
+        expect(pkcs1).toContain("-----BEGIN RSA PUBLIC KEY-----");
+        served.mockImplementation(async () => new Response(JSON.stringify({ publicKey: pkcs1 }), { status: 200 }));
+        expect(await verifyCgToken(await sign({ userId: "u-9", username: "CuckooDemon.MpEq" }))).toEqual({ ok: true, user: { userId: "u-9", username: "CuckooDemon.MpEq" } });
+        expect((await verifyCgToken(await sign({ userId: "u-9" }, other.privateKey))).ok).toBe(false);
+    });
+    it("공개 키 글이 깨졌으면 받을 수 없음으로", async () => {
+        served.mockImplementation(async () => new Response(JSON.stringify({ publicKey: "-----BEGIN RSA PUBLIC KEY-----\nxx\n-----END RSA PUBLIC KEY-----" }), { status: 200 }));
+        expect(await verifyCgToken(await sign({ userId: "a" }))).toEqual({ ok: false, reason: "unreachable" });
+    });
     it("키를 받을 수 없으면 다시 해 달라고(로그인 실패와 구분)", async () => {
         served.mockImplementation(async () => { throw new Error("offline"); });
         expect(await verifyCgToken(await sign({ userId: "a" }))).toEqual({ ok: false, reason: "unreachable" });
@@ -75,9 +87,13 @@ describe("손님 열쇠 · 요약 · 이름", () => {
         expect(cgDigest("key", "abc")).toMatch(/^k[0-9a-f]{64}$/);
         expect(cgDigest("user", "abc")).toMatch(/^u[0-9a-f]{64}$/);
     });
-    it("이름은 2~10자면 그들의 이름, 아니면 Guest 번호", () => {
+    it("이름은 2~20자면 그들의 이름(그들 규칙: 크레이지게임즈 이름을 보일 것), 아니면 Guest 번호", () => {
         expect(cgGuestName("Kim", 1234)).toBe("Kim");
-        expect(cgGuestName("VeryLongPlayerName", 1234)).toBe("Guest 1234");
+        expect(cgGuestName("CuckooDemon.MpEq", 1234)).toBe("CuckooDemon.MpEq");
+        expect(cgGuestName("x".repeat(20), 1234)).toBe("x".repeat(20));
+        expect(cgGuestName("x".repeat(21), 1234)).toBe("Guest 1234");
+        expect(cgUsername("  Cuckoo   Demon ")).toBe("Cuckoo Demon");
+        expect(cgUsername(undefined)).toBeNull();
         expect(cgGuestName(null, 42)).toBe("Guest 42");
         expect(cgGuestName("a", 42)).toBe("Guest 42");
         expect(cgGuestName("a\u0000b", 42)).toBe("Guest 42");
