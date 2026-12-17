@@ -45,6 +45,7 @@ import { CUP_MATCH } from "../../../shared/simCup.js";
 import { breakRpsPending, breakRpsPick, breakRpsSettle, breakRpsStart, breakRpsView, isRpsHand, parseBreakRps } from "../../../shared/sim/breakRps.js";
 import { liveBrands } from "../../storage/tableBrands.js";
 import { isAppGuestPhone } from "../../../shared/loginPhone.js";
+import { onecueMaskOf } from "../../../shared/onecueMasks.js";
 
 const router = Router();
 
@@ -271,6 +272,8 @@ function publicMatch(m: MatchWithNames, viewerId: string) {
         /** [방장, 게스트]가 입은 상대 · 공(큐 케이스 id, 2026-10-24) — 겨누는 사람의 상대 · 각자 수구의 점 무늬. 겉모습만. 없으면 null */
         shafts: [wornIdOf(m.hostShaft, "shaft"), m.guestId ? wornIdOf(m.guestShaft, "shaft") : null] as const,
         ballSkins: [wornIdOf(m.hostBall, "ball"), m.guestId ? wornIdOf(m.guestBall, "ball") : null] as const,
+        /** [방장, 게스트]가 ONE CUE 에서 고른 탈(shared/onecueMasks, 2026-12-17) — 탈 이름만, 직접 올린 사진 주소는 내보내지 않는다. 없으면 null */
+        masks: [onecueMaskOf(m.hostFace), m.guestId ? onecueMaskOf(m.guestFace) : null] as const,
         myIndex, turn: m.turn, shots: m.shots, version: m.version,
         state: m.state as SessionState | null, balls: m.balls as BallState[] | null,
         /** 선구 가위바위보(2026-11-04, shared/sim/breakRps) — 보는 사람 기준(나 · 상대). 이번 판 상대 손은 공개 전까지 '냈다'만. 없는 대전은 null */

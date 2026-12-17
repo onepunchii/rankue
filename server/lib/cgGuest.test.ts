@@ -72,7 +72,8 @@ describe("손님 열쇠 · 요약 · 이름", () => {
     it("로그인한 사람과 손님 열쇠는 같은 글자여도 다른 회원", () => {
         expect(cgDigest("user", "abc")).not.toBe(cgDigest("key", "abc"));
         expect(cgDigest("key", "abc")).toBe(cgDigest("key", "abc"));
-        expect(cgDigest("key", "abc")).toMatch(/^[0-9a-f]{64}$/);
+        expect(cgDigest("key", "abc")).toMatch(/^k[0-9a-f]{64}$/);
+        expect(cgDigest("user", "abc")).toMatch(/^u[0-9a-f]{64}$/);
     });
     it("이름은 2~10자면 그들의 이름, 아니면 Guest 번호", () => {
         expect(cgGuestName("Kim", 1234)).toBe("Kim");

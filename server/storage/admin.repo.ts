@@ -307,6 +307,8 @@ export class AdminRepository {
             role: profiles.role,
             // 프로필 사진(2026-10-07 오너: "어드민 회원관리에 프로필 사진이 같이 보이면") — 직접 올린 것 또는 카카오·구글에서 가져온 사본
             profileImageUrl: profiles.profileImageUrl,
+            // 가입 때 이름(프로필 닉네임) — 앱 손님(토스 · ONE CUE)은 이름을 바꿔도 이 칸은 그대로라 '처음 이름'으로 보인다(2026-12-17)
+            nickname: profiles.nickname,
             // 가입 경로 매장 이름(시스템 매장이면 slug 로 구분)
             storeName: sql<string | null>`(select st.name from hiq_stores st where st.id = ${hiqMembers.storeId})`,
             storeSlug: sql<string | null>`(select st.slug from hiq_stores st where st.id = ${hiqMembers.storeId})`,

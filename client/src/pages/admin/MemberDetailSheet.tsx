@@ -29,6 +29,7 @@ import { VISIT_STRIP_DAYS, visitCellLabel, type VisitCell, type VisitStrip } fro
 import MemberGamesDialog from "./MemberGamesDialog";
 import MemberActivitySheet from "./MemberActivitySheet";
 import MemberSportsSection from "./MemberSportsSection";
+import { isCgGuestPhone } from "@shared/loginPhone";
 import { MemberAvatar, PlatformIcon, CountryFlag, Pill, kstDate, lastSeenLabel, lastSeenTone, isRealPhone, phoneLabel, TossBadge, isKstToday, SHEET_SAFE_TOP, SportChip } from "./adminUtils";
 import { TODAY_ACTIVE_KEY } from "./TodayActiveView";
 import { appConfirm, appAlert } from "@/components/AppDialog";
@@ -61,6 +62,8 @@ export type AdminMember = {
     profileId: string | null;
     /** 프로필 사진 — 직접 올린 것, 또는 올리기 전까지 쓰는 카카오·구글 계정의 사진 */
     profileImageUrl?: string | null;
+    /** 가입 때 이름(프로필 닉네임). 앱 손님은 이름을 바꿔도 그대로라 '처음 이름'으로 보인다 */
+    nickname?: string | null;
     status: "active" | "banned" | null;
     role: string | null;
     /** 주 종목 — 가입 뒤 한 번 고르는 값("BILLIARDS" | "GOLF" | "HIKING"). 아직 안 골랐으면 null */
@@ -471,6 +474,8 @@ export default function MemberDetailSheet({ member, onClose }: { member: AdminMe
                                         </SheetTitle>
                                         <SheetDescription className="text-[13px] text-black/50 tabular-nums flex items-center gap-1.5">
                                             {phoneLabel(m.phone)} · <PlatformIcon platform={m.platform} /> <CountryFlag code={m.countryCode} />
+                                            {/* ONE CUE 손님이 이름을 바꿨으면 처음 이름을 같이(2026-12-17) — 신고된 이름을 거슬러 찾을 때 */}
+                                            {isCgGuestPhone(m.phone) && m.nickname && m.nickname !== m.name && <span className="truncate">· 처음 이름 {m.nickname}</span>}
                                         </SheetDescription>
                                     </div>
                                 </div>

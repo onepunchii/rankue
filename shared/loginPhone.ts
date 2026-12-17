@@ -61,6 +61,12 @@ export const CG_PHONE_PREFIX = `${SOCIAL_PHONE_PREFIX}cg:`;
 export function isCgGuestPhone(phone: unknown): boolean {
     return typeof phone === "string" && phone.startsWith(CG_PHONE_PREFIX);
 }
+/** 크레이지게임즈 손님의 들어온 방식 — "user"(그들 계정으로 로그인) · "key"(로그인 없이, 그 브라우저의 열쇠). 그 밖이면 null */
+export function cgLoginKind(phone: unknown): "user" | "key" | null {
+    if (!isCgGuestPhone(phone)) return null;
+    const c = (phone as string).charAt(CG_PHONE_PREFIX.length);
+    return c === "u" ? "user" : c === "k" ? "key" : null;
+}
 /** 앱 밖(토스 · 크레이지게임즈)에서 손님으로 들어온 회원 */
 export function isAppGuestPhone(phone: unknown): boolean {
     return isTossGuestPhone(phone) || isCgGuestPhone(phone);

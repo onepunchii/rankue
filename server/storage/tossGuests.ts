@@ -49,3 +49,21 @@ export async function findOrCreateTossGuest(digest: string): Promise<{ member: H
 export async function findOrCreateCgGuest(digest: string, name: (n: number) => string, country: string | null, mayCreate: () => boolean): Promise<{ member: HiqMember; isNew: boolean } | null> {
     return findOrCreateGuest({ prefix: CG_PHONE_PREFIX, handle: "cg", name, country }, digest, mayCreate);
 }
+
+/** 손님의 프로필 사진 주소(ONE CUE 탈, 2026-12-17). 프로필이 없으면 null */
+export async function guestFace(profileId: string | null | undefined): Promise<string | null> {
+    if (!profileId) return null;
+    const [p] = await db.select({ url: profiles.profileImageUrl }).from(profiles).where(eq(profiles.id, profileId)).limit(1);
+    return p?.url ?? null;
+}
+
+/**
+ * 손님의 얼굴을 바꾼다. 사진 칸이 비었거나 이미 ONE CUE 탈일 때만 — 다른 곳에서 넣은 사진은 덮지 않는다(그때 false).
+ * isMine: 지금 값이 덮어도 되는 것인지(shared/onecueMasks onecueMaskOf) — 저장소가 그림 규칙을 몰라도 되게 밖에서 받는다.
+ */
+export async function setGuestFace(profileId: string, url: string, isMine: (current: string) => boolean): Promise<boolean> {
+    const current = await guestFace(profileId);
+    if (current && !isMine(current)) return false;
+    await db.update(profiles).set({ profileImageUrl: url, updatedAt: new Date() }).where(eq(profiles.id, profileId));
+    return true;
+}

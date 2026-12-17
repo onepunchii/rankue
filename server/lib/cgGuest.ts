@@ -29,8 +29,11 @@ export function cgGuestKeyOk(key: unknown): key is string {
     return /^[0-9a-f]{40,128}$/.test(key) || (tossDevLogin() && /^dev:[a-z0-9]{1,20}$/.test(key));
 }
 
-/** 회원 행에 적는 요약 — 로그인한 사람과 손님 열쇠가 서로 겹치지 않게 종류를 섞는다 */
-export const cgDigest = (kind: "user" | "key", value: string): string => createHash("sha256").update(`rankue:cg-guest:v1:${kind}:${value}`).digest("hex");
+/**
+ * 회원 행에 적는 요약 — 로그인한 사람과 손님 열쇠가 서로 겹치지 않게 종류를 섞는다.
+ * 앞 글자 u(크레이지게임즈 로그인) · k(손님 열쇠)는 어드민 표시용(shared/loginPhone cgLoginKind, 2026-12-17) — 요약만으로는 종류를 되읽을 수 없다
+ */
+export const cgDigest = (kind: "user" | "key", value: string): string => (kind === "user" ? "u" : "k") + createHash("sha256").update(`rankue:cg-guest:v1:${kind}:${value}`).digest("hex");
 
 // ── 공개 키 ── 한 시간 동안 들고 있다가, 확인에 실패하면 한 번 새로 받아 본다(그들이 키를 바꿨을 수 있다)
 let cached: { key: PublicKey; at: number } | null = null;

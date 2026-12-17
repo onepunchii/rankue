@@ -5,7 +5,7 @@ import { useState } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { flagEmoji } from "@/lib/flag";
 import { LucideExternalLink, LucideX } from "@/lib/icons";
-import { isCgGuestPhone, isTossGuestPhone } from "@shared/loginPhone";
+import { cgLoginKind, isCgGuestPhone, isTossGuestPhone } from "@shared/loginPhone";
 
 const KST_TIME = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const KST_DATE = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", year: "2-digit", month: "2-digit", day: "2-digit" });
@@ -81,7 +81,8 @@ export function TossBadge({ phone }: { phone: string | null | undefined }) {
 export function phoneLabel(phone: string | null | undefined): string {
     if (!phone) return "-";
     if (isTossGuestPhone(phone)) return "토스 한큐";
-    if (isCgGuestPhone(phone)) return "크레이지게임즈 ONE CUE";
+    // 그들 계정으로 로그인 · 로그인 없이(그 브라우저의 손님 열쇠) — 손님은 브라우저를 지우면 다른 사람이 된다
+    if (isCgGuestPhone(phone)) { const k = cgLoginKind(phone); return `크레이지게임즈 ONE CUE${k === "user" ? " · 로그인" : k === "key" ? " · 손님" : ""}`; }
     if (String(phone).startsWith("social:")) return "소셜 로그인";
     return phone;
 }

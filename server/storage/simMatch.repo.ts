@@ -95,6 +95,8 @@ export type MatchWithNames = HiqSimMatch & {
     /** 두 선수가 입은 상대 · 공(큐 케이스, 2026-10-24) — 없으면 null(메이플 상대 · 빨간 점 공) */
     hostShaft?: string | null; guestShaft?: string | null;
     hostBall?: string | null; guestBall?: string | null;
+    /** 두 선수의 프로필 사진 주소(2026-12-17 ONE CUE 탈) — 화면에는 탈 이름만 보낸다(routes simMatch publicMatch) */
+    hostFace?: string | null; guestFace?: string | null;
 };
 
 type NamedRow = {
@@ -102,6 +104,7 @@ type NamedRow = {
     hostRating: number | null; hostRated: number | null; guestRating: number | null; guestRated: number | null;
     hostCue: string | null; guestCue: string | null;
     hostShaft: string | null; guestShaft: string | null; hostBall: string | null; guestBall: string | null;
+    hostFace: string | null; guestFace: string | null;
 };
 /** withNames() 의 한 줄 → 대전 행 + 이름 · 국가 · 레이팅 */
 function named(r: NamedRow): MatchWithNames {
@@ -110,6 +113,7 @@ function named(r: NamedRow): MatchWithNames {
         hostRating: r.hostRating ?? null, hostRated: Number(r.hostRated ?? 0), guestRating: r.guestRating ?? null, guestRated: Number(r.guestRated ?? 0),
         hostCue: r.hostCue ?? null, guestCue: r.guestCue ?? null,
         hostShaft: r.hostShaft ?? null, guestShaft: r.guestShaft ?? null, hostBall: r.hostBall ?? null, guestBall: r.guestBall ?? null,
+        hostFace: r.hostFace ?? null, guestFace: r.guestFace ?? null,
     };
 }
 
@@ -172,6 +176,9 @@ export class SimMatchRepository {
                 guestName: guest.name,
                 hostCountry: hostProfile.countryCode,
                 guestCountry: guestProfile.countryCode,
+                // 이미 잇는 프로필 행의 칸이라 더 드는 조회가 없다
+                hostFace: hostProfile.profileImageUrl,
+                guestFace: guestProfile.profileImageUrl,
                 hostRating: hostLadder.rating, hostRated: hostLadder.matches,
                 guestRating: guestLadder.rating, guestRated: guestLadder.matches,
                 hostCue: heroCueSql(sql`${hiqSimMatches.hostId}`),
