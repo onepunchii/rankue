@@ -21,7 +21,7 @@ import { ACCOUNT_SUSPENDED_CODE } from "../../../shared/terms.js";
 import { exchangeTossCode, packTossSession, readTossSession, tossAppOf, tossGolfPath, tossHikingPath, tossKeyDigest, tossOriginAllowed, tossPathAllowed, TOSS_SESSION_MS } from "../../lib/tossGuest.js";
 import { findOrCreateCgGuest, findOrCreateTossGuest, guestFace, setGuestFace } from "../../storage/tossGuests.js";
 import { isOnecueMask, onecueMaskOf, onecueMaskUrl } from "../../../shared/onecueMasks.js";
-import { cgDigest, cgGuestKeyOk, cgGuestName, cgOriginAllowed, verifyCgToken } from "../../lib/cgGuest.js";
+import { cgDigest, cgGuestKeyOk, cgGuestName, cgOriginAllowed, cgUsername, verifyCgToken } from "../../lib/cgGuest.js";
 import { HIKING_PHOTO_CATEGORY, HIKING_THUMB_CATEGORY } from "../../../shared/hikingPhotos.js";
 import { GOLF_PHOTO_CATEGORIES } from "../../../shared/golfPhoto.js";
 import { requireGolfAccess } from "../../middleware/golfAccess.js";
@@ -109,9 +109,13 @@ router.post("/cg/login", asyncHandler(async (req: any, res: any) => {
     const token = packTossSession(member.id, Date.now());
     if (!token) return sendError(res, 503, "err.common.retryLater", "TOSS_NOT_CONFIGURED");
     await storage.incrementVisitCount(member.id);
+    // 크레이지게임즈에 로그인한 사람은 늘 그들 이름으로(그들 규칙) — 그 계정에서 이름을 바꿨거나, 예전 10자 규칙으로 Guest 번호를 받은 사람도 맞춘다
+    let name = member.name;
+    const theirs = cgUsername(username);
+    if (theirs && theirs !== name) { await storage.updateMember(member.id, { name: theirs }); name = theirs; }
     // mask: 고른 탈(없으면 null — 게임이 이름으로 정한다)
     const mask = onecueMaskOf(await guestFace(member.profileId).catch(() => null));
-    return sendSuccess(res, { token, expiresIn: TOSS_SESSION_MS, name: member.name, isNew, mask });
+    return sendSuccess(res, { token, expiresIn: TOSS_SESSION_MS, name, isNew, mask });
 }));
 
 // 정지는 늦어도 1분 안에 먹는다. 대전 화면이 1~2초마다 묻는 길이라 매번 DB 를 읽지 않는다
