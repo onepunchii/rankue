@@ -613,6 +613,10 @@ async function simAverage(memberId: string, gameType: "3c" | "4c", pointUnit: nu
  */
 async function hostHandiOf(m: MatchWithNames): Promise<number | null> {
     if (m.handicap) return null;
+    return hostDamaOf(m);
+}
+/** 방장의 지금 온라인 다마수(핸디전이든 친선전이든). 방 목록의 '다마 13' — 핸디전 방의 hostTarget 은 만든 쪽이 보낸 숫자라 다마가 아닐 수 있다 */
+async function hostDamaOf(m: MatchWithNames): Promise<number> {
     const pu = pointUnitOf(m.rules as Rules);
     return targetFor((await simAverage(m.hostId, m.gameType, pu)).avg, m.gameType, pu);
 }
@@ -758,7 +762,8 @@ router.get("/sim/rooms", requireAuth, asyncHandler(async (req: AuthRequest, res:
     // 방장이 보고 있는 방을 먼저 — 들어가면 바로 친다. 자리 비운 방장은 알림을 받고 돌아와야 시작된다.
     // 방장 id 는 목록에서만 준다 — 신고·차단(방제와 방장 이름은 누구에게나 보이는 글이다)이 대상을 알아야 한다
     // 친선전 방은 방장의 온라인 핸디를 같이(참가 화면의 '내 다마 미리 보기' — hostHandiOf). 방이 몇 안 돼 한 번에 잰다
-    const out = await Promise.all(rows.map(async (m) => ({ ...publicMatch(m, req.userId!), code: "", hostId: m.hostId, hostHandi: await hostHandiOf(m).catch(() => null) })));
+    // hostDama: 모든 방의 방장 다마수(2026-12-17 크레이지게임즈판 ONE CUE 목록 — 오너: "방목록에 만든사람 핸디가 나오면 좋을거 같고"). 더한 칸이라 앱 목록은 그대로
+    const out = await Promise.all(rows.map(async (m) => { const dama = await hostDamaOf(m).catch(() => null); return { ...publicMatch(m, req.userId!), code: "", hostId: m.hostId, hostHandi: m.handicap ? null : dama, hostDama: dama }; }));
     out.sort((a, b) => Number(b.hostOnline) - Number(a.hostOnline));
     return sendSuccess(res, out);
 }));
